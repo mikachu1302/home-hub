@@ -249,6 +249,11 @@ contract: `docs/PROTOCOLS.md`, `docs/SHARING.md` and `spec/fixtures/`. Rules for
 - [x] App icon per palette (the user picks it in Settings > Look: iOS shows an alert on every change)
 - [x] `docs/iPhone-Installation.md`, adapted from tv-remote's
 
+**Verified in CI (2026-12-10):** the Swift core against every fixture, the LAN-only client, the bridge's digest login,
+the TV's TLS, pairing and control connection against loopback fakes, storage and the Keychain, and on an iPhone 13 mini
+simulator in demo mode: keys, a swipe that starts on a key, an action's steps in order, switching an output; screenshots
+of every screen. The unsigned IPA builds.
+
 **Still to check on the real iPhone** (CI only proves the simulator with made-up devices): the local-network prompt,
 switching a real output, the IR Bridge login, pairing the stick and its keys, the TV's volume, Wake-on-LAN, the
 voice search, importing the Android phone's QR code with the Camera app, the app icon change, keep-awake and theater.

@@ -200,7 +200,8 @@ struct OutputRow: View {
             if c.autoOn { parts.append("⏱ Auto-on \(formatDelay(c.autoOnDelay))") }
         }
         // Breaks only between the parts, never inside one.
-        let details = parts.map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: " · ")
+        let details = parts.map { $0.replacingOccurrences(of: " ", with: "\u{00A0}").replacingOccurrences(of: "-", with: "\u{2011}") }
+            .joined(separator: " · ")
         let iconShape = term.crt ? term.controlShape : KeyShape.round
         let label = stateLabel(o)
         return HStack(spacing: Dimens.gap) {

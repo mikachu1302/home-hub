@@ -232,8 +232,8 @@ struct BlockView: View {
         case .ampKeys:
             HStack(spacing: gap) {
                 IrKeyButton(key: AmpKeys.power, crtText: "PWR", glyph: "power", height: 60).frame(maxWidth: .infinity)
-                IrKeyButton(key: AmpKeys.inputPrevious, crtText: "‹ INPUT", glyph: nil, height: 60, glassText: "‹ Input").frame(maxWidth: .infinity).layoutPriority(1)
-                IrKeyButton(key: AmpKeys.inputNext, crtText: "INPUT ›", glyph: nil, height: 60, glassText: "Input ›").frame(maxWidth: .infinity).layoutPriority(1)
+                IrKeyButton(key: AmpKeys.inputPrevious, crtText: "‹ INPUT", glyph: nil, height: 60, glassText: "‹ Input").frame(maxWidth: .infinity)
+                IrKeyButton(key: AmpKeys.inputNext, crtText: "INPUT ›", glyph: nil, height: 60, glassText: "Input ›").frame(maxWidth: .infinity)
             }
         case .tvIrPad:
             DPad { key, repeated in vm.press(key, repeated: repeated) }.frame(height: 250)
@@ -252,7 +252,8 @@ struct BlockView: View {
                     IrKeyButton(key: key, crtText: "\(i + 1)", glyph: nil, height: 60, fontSize: 22,
                                 tint: term.palette.stripes != nil ? term.accent(i) : nil)
                 }
-                IrKeyButton(key: HdmiKeys.next, crtText: "NEXT", glyph: nil, height: 60, glassText: "Next", look: .primary).layoutPriority(1)
+                IrKeyButton(key: HdmiKeys.next, crtText: "NEXT", glyph: nil, height: 60, glassText: "Next", look: .primary)
+                    .frame(width: 72)
             }
         default:
             EmptyView()

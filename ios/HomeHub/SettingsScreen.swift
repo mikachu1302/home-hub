@@ -180,8 +180,17 @@ struct SettingsScreen: View {
     @State private var direct: SettingsPage?
     @State private var returnTo: AppSection?
     @State private var started = false
+    /// The share dialog covers the whole screen, above the scrolling page.
+    @State private var sharing = Demo.enabled && Demo.settingsPage == "Share QR"
 
     var body: some View {
+        ZStack {
+            scrolling
+            if sharing { ShareDialog(onDismiss: { sharing = false }) }
+        }
+    }
+
+    private var scrolling: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 ScreenHeader(title: page?.rawValue ?? "Settings", onBack: goBack)
@@ -195,7 +204,7 @@ struct SettingsScreen: View {
                 case .androidTv: AndroidTvSettingsPage(onApps: { page = .apps }, onAddTv: { tvVm.beginAddTv(); vm.open(.tv) })
                 case .apps: AppShortcutsList()
                 case .look: LookPage()
-                case .share: SharePage()
+                case .share: SharePage(onShow: { sharing = true })
                 }
             }
             .padding(.init(top: Dimens.topPadding, leading: 20, bottom: 32, trailing: 20))
@@ -434,10 +443,10 @@ private struct PaletteChip: View {
 
 private struct SharePage: View {
     @EnvironmentObject private var vm: HomeModel
-    @State private var sharing = false
+    let onShow: () -> Void
 
     var body: some View {
-        TButton(action: { sharing = true }) { Text("Show QR code").frame(maxWidth: .infinity, minHeight: 44) }
+        TButton(action: onShow) { Text("Show QR code").frame(maxWidth: .infinity, minHeight: 44) }
             .disabled(vm.devices.isEmpty && vm.irBridge.isEmpty && !Demo.enabled)
             .accessibilityIdentifier("show-qr")
         TButton(kind: .outlined, action: {
@@ -449,9 +458,6 @@ private struct SharePage: View {
             }
         }) { Text("Paste link").frame(maxWidth: .infinity, minHeight: 44) }
         InfoText(text: "To take over another phone's setup: scan its QR code with the Camera app, or copy its link and tap \"Paste link\".")
-        if sharing || (Demo.enabled && Demo.settingsPage == "Share QR") {
-            ShareDialog(onDismiss: { sharing = false })
-        }
     }
 }
 

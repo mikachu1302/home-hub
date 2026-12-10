@@ -363,6 +363,7 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
 
     /// Settings > TV shows the TV's answer too: it reads the volume while shown, without the stick's connection.
     func showAudioStatus(_ shown: Bool) {
+        if demo { return }
         if shown { startAudio() } else if !visible { stopAudio() }
     }
 
