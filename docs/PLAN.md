@@ -212,9 +212,10 @@ contract: `docs/PROTOCOLS.md`, `docs/SHARING.md` and `spec/fixtures/`. Rules for
 **Step 0 – get Android ready to be copied**
 - [ ] Close the open Android checks: the "all on" action on the real devices, the emitter's position (amp and TV
       from one spot)
-- [ ] Fixtures for what has none: a page with an action in `setup-share.json`, the IR key list (bridge button names),
-      the palettes (ids and colours)
-- [ ] Move the step logic of an action (order, waits, what a failed step does) out of `HomeViewModel` into `core/`,
+- [x] Fixtures for what has none: a page with an action in `setup-share.json`, the IR key list (`ir-keys.json`, also
+      checked against the firmware's button names), running an action (`action-run.json`); the palettes are generated
+      for Swift instead (`tools/port_data_to_swift.py`)
+- [x] Move the step logic of an action (order, waits, what a failed step does) out of `HomeViewModel` into `core/`,
       with a fixture, so iOS does not copy it by reading the view model
 
 **Step 1 – skeleton and core** (no iPhone needed)

@@ -57,6 +57,47 @@ fun stepTitle(step: Step, outputName: (String) -> String?): String = when (step.
     StepKind.WAIT -> "Wait ${step.seconds} s"
 }
 
+/** How a finished action ended: the line for the page header, and whether a step failed. */
+data class ActionResult(val text: String, val failed: Boolean)
+
+/**
+ * Runs [action]'s steps in order (spec/fixtures/action-run.json). [run] does one step and returns null when it
+ * worked, else why not; a [StepKind.WAIT] step is only a [pause]. A failed step does not stop the others (an amp that
+ * does not answer should not keep the TV off). After an IR key that went out it pauses 300 ms: the next key right
+ * after can get lost. [progress] gets the line for the header before each step; [outputName] names switch outputs.
+ */
+suspend fun runSteps(
+    action: Action,
+    outputName: (String) -> String?,
+    run: suspend (Step) -> String?,
+    pause: suspend (Long) -> Unit,
+    progress: (String) -> Unit,
+): ActionResult {
+    val failures = mutableListOf<String>()
+    action.steps.forEachIndexed { i, step ->
+        val title = stepTitle(step, outputName)
+        progress("${action.name}: ${i + 1}/${action.steps.size} $title…")
+        val error = if (step.kind == StepKind.WAIT) {
+            pause(step.seconds * 1_000L)
+            null
+        } else {
+            run(step).also { if (it == null && step.kind == StepKind.IR) pause(IR_STEP_PAUSE_MS) }
+        }
+        if (error != null) failures += "$title: $error"
+    }
+    return ActionResult(
+        when {
+            failures.isEmpty() -> "✓ ${action.name} sent"
+            failures.size == 1 -> "✗ ${action.name}: ${failures[0]}"
+            else -> "✗ ${action.name}: ${failures[0]} (+${failures.size - 1} more)"
+        },
+        failures.isNotEmpty(),
+    )
+}
+
+/** The pause after an IR step that went out. */
+const val IR_STEP_PAUSE_MS = 300L
+
 /** The stick and the TV's network side, for running steps; implemented by the Android TV view model. */
 interface ActionTargets {
     /** Brings the stick to [on]; null when done, else why not. */

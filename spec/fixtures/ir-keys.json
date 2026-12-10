@@ -1,0 +1,167 @@
+{
+  "description": "The IR Bridge's keys as the app sends them (core/IrBridge.kt). `bridgeName` must match a button name in esphome/atom-lite-ir.yaml exactly (the bridge addresses buttons by name); `label` is what the page shows. `actionKeys`: the keys an action step can press, in the editor's order, with the editor's title. `paths`: a key's bridge name -> the press path (percent-encoded).",
+  "amp": [
+    {
+      "label": "Power",
+      "bridgeName": "Amp Power"
+    },
+    {
+      "label": "Mute",
+      "bridgeName": "Amp Mute"
+    },
+    {
+      "label": "Volume up",
+      "bridgeName": "Amp Volume Up"
+    },
+    {
+      "label": "Volume down",
+      "bridgeName": "Amp Volume Down"
+    },
+    {
+      "label": "Next input",
+      "bridgeName": "Amp Input Next"
+    },
+    {
+      "label": "Previous input",
+      "bridgeName": "Amp Input Previous"
+    }
+  ],
+  "tv": [
+    {
+      "label": "Power",
+      "bridgeName": "TV Power"
+    },
+    {
+      "label": "Mute",
+      "bridgeName": "TV Mute"
+    },
+    {
+      "label": "Source",
+      "bridgeName": "TV Source"
+    },
+    {
+      "label": "Up",
+      "bridgeName": "TV Up"
+    },
+    {
+      "label": "Down",
+      "bridgeName": "TV Down"
+    },
+    {
+      "label": "Left",
+      "bridgeName": "TV Left"
+    },
+    {
+      "label": "Right",
+      "bridgeName": "TV Right"
+    },
+    {
+      "label": "OK",
+      "bridgeName": "TV OK"
+    },
+    {
+      "label": "Back",
+      "bridgeName": "TV Back"
+    },
+    {
+      "label": "TV volume up",
+      "bridgeName": "TV Volume Up"
+    },
+    {
+      "label": "TV volume down",
+      "bridgeName": "TV Volume Down"
+    }
+  ],
+  "hdmi": [
+    {
+      "label": "HDMI 1",
+      "bridgeName": "HDMI 1"
+    },
+    {
+      "label": "HDMI 2",
+      "bridgeName": "HDMI 2"
+    },
+    {
+      "label": "HDMI 3",
+      "bridgeName": "HDMI 3"
+    },
+    {
+      "label": "HDMI 4",
+      "bridgeName": "HDMI 4"
+    },
+    {
+      "label": "HDMI 5",
+      "bridgeName": "HDMI 5"
+    },
+    {
+      "label": "Next HDMI input",
+      "bridgeName": "HDMI Next"
+    }
+  ],
+  "actionKeys": [
+    {
+      "bridgeName": "Amp Power",
+      "title": "Amp power (toggle)"
+    },
+    {
+      "bridgeName": "Amp Input Next",
+      "title": "Amp next input"
+    },
+    {
+      "bridgeName": "Amp Input Previous",
+      "title": "Amp previous input"
+    },
+    {
+      "bridgeName": "Amp Mute",
+      "title": "Amp mute"
+    },
+    {
+      "bridgeName": "TV Power",
+      "title": "TV power over IR (toggle)"
+    },
+    {
+      "bridgeName": "TV Source",
+      "title": "TV source"
+    },
+    {
+      "bridgeName": "TV Mute",
+      "title": "TV mute"
+    },
+    {
+      "bridgeName": "HDMI 1",
+      "title": "HDMI 1"
+    },
+    {
+      "bridgeName": "HDMI 2",
+      "title": "HDMI 2"
+    },
+    {
+      "bridgeName": "HDMI 3",
+      "title": "HDMI 3"
+    },
+    {
+      "bridgeName": "HDMI 4",
+      "title": "HDMI 4"
+    },
+    {
+      "bridgeName": "HDMI 5",
+      "title": "HDMI 5"
+    },
+    {
+      "bridgeName": "HDMI Next",
+      "title": "HDMI next input"
+    }
+  ],
+  "paths": [
+    {
+      "bridgeName": "Amp Volume Up",
+      "press": "/button/Amp%20Volume%20Up/press",
+      "state": "/button/Amp%20Volume%20Up"
+    },
+    {
+      "bridgeName": "HDMI 2",
+      "press": "/button/HDMI%202/press",
+      "state": "/button/HDMI%202"
+    }
+  ]
+}

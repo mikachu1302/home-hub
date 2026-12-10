@@ -650,6 +650,56 @@
           ]
         }
       }
+    },
+    {
+      "name": "A custom page with an action block (its steps in order; an unknown step from a newer app is dropped)",
+      "input": "homehub://import?d=RY_NasMwEIRfJeic0jp_FN_6ACGhgVxKEYq9bRZJlrBWFsH43buy2hpdRt_s7DKjGERdrYXv4SuIehQhITX3K0IStXg_nY4Xwa76BnY_RoEtY8uIkAywProBgf8BGkLXlambcY0uUmOXI2p2eW5eoCpWnbJ5wZsxq9kJBL5kWsc8EDZasjOtfwkNMikNC0gKqZx2XcvR138He-YaHnm_9auzS9AvudJRzlddJB8pwzsY8_Amhsrbp6rabLbb3W6_PxyeX5boDZSVFmT0YvrM9K-f9XJwJnIl5vlNPw",
+      "expected": {
+        "household": null,
+        "preferences": {
+          "switchView": "ROOMS",
+          "pages": [
+            {
+              "id": "m",
+              "title": "Movie",
+              "sections": [
+                {
+                  "blocks": [
+                    {
+                      "kind": "action",
+                      "id": "a1",
+                      "name": "All on",
+                      "steps": [
+                        {
+                          "do": "stick_on"
+                        },
+                        {
+                          "do": "tv_wake"
+                        },
+                        {
+                          "do": "wait",
+                          "seconds": 8
+                        },
+                        {
+                          "do": "ir",
+                          "key": "Amp Power"
+                        },
+                        {
+                          "do": "switch_on",
+                          "output": "shellyplus1pm-112233445566/0"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "amp_volume"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
     }
   ]
 }

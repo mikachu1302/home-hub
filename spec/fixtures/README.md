@@ -21,4 +21,6 @@ broken answers); any other `input` is a JSON document, passed to the parser as i
 | `custom-pages.json` | stored or shared custom pages → the pages the app reads (forgiving reader, pages from before sections) |
 | `menu-order.json` | saved menu order and custom pages → the menu from top to bottom |
 | `setup-share.json` | setup link (QR code) → household settings, or the error shown |
+| `action-run.json` | an action's steps and what each returned → the header lines, the pauses and the result |
+| `ir-keys.json` | the IR Bridge's keys: labels, bridge names (must match the firmware), the action editor's keys, press paths |
 | `lan-address.json` | IP address literal → whether the LAN-only client may talk to it |
