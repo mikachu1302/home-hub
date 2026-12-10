@@ -470,18 +470,37 @@ private struct AddBlockDialog: View {
     let onDismiss: () -> Void
     @State private var pickOutput = false
 
-    var body: some View {
+    private func outputRows() -> [(String, () -> Void)] {
         let used = Set(section.blocks)
-        let rows: [(String, () -> Void)] = pickOutput
-            ? vm.outputs.map { o in (Block(.switchOutput, output: o.key), o) }.filter { !used.contains($0.0) }
-                .map { b, o in (o.name + (o.room.isEmpty ? "" : " · \(o.room)"), { onAdd(b) }) }
-            : BlockKind.allCases.filter { $0.needsOutput || $0 == .action || !used.contains(Block($0)) }.map { kind in
-                (kind.title, {
-                    if kind.needsOutput { pickOutput = true } else if kind == .action {
-                        onAdd(Block(kind, action: Action(id: vm.newActionId(), name: "Action")))
-                    } else { onAdd(Block(kind)) }
-                })
+        var rows = [(String, () -> Void)]()
+        for o in vm.outputs {
+            let block = Block(.switchOutput, output: o.key)
+            if used.contains(block) { continue }
+            let name = o.room.isEmpty ? o.name : o.name + " · " + o.room
+            rows.append((name, { onAdd(block) }))
+        }
+        return rows
+    }
+
+    private func kindRows() -> [(String, () -> Void)] {
+        let used = Set(section.blocks)
+        var rows = [(String, () -> Void)]()
+        for kind in BlockKind.allCases where kind.needsOutput || kind == .action || !used.contains(Block(kind)) {
+            let tap: () -> Void
+            if kind.needsOutput {
+                tap = { pickOutput = true }
+            } else if kind == .action {
+                tap = { onAdd(Block(kind, action: Action(id: vm.newActionId(), name: "Action"))) }
+            } else {
+                tap = { onAdd(Block(kind)) }
             }
+            rows.append((kind.title, tap))
+        }
+        return rows
+    }
+
+    var body: some View {
+        let rows = pickOutput ? outputRows() : kindRows()
         PickScreen(title: pickOutput ? "Which switch?" : "Add a block", closeText: pickOutput ? "Back" : "Close",
                    onClose: { if pickOutput { pickOutput = false } else { onDismiss() } }) {
             if rows.isEmpty {
@@ -518,21 +537,13 @@ private struct ActionEditor: View {
             switch pick {
             case .none: stepsList
             case .kind:
-                PickList(rows: [
-                    ("Android TV on", { add(Step(.stickOn)) }),
-                    ("Android TV off", { add(Step(.stickOff)) }),
-                    ("TV on (Wake-on-LAN)", { add(Step(.tvWake)) }),
-                ] + actionIrKeys.map { k in (k.title, { add(Step(.ir, key: k.key.bridgeName)) }) } + [
-                    ("Switch on…", { pick = .switchOn }),
-                    ("Switch off…", { pick = .switchOff }),
-                    ("Wait…", { pick = .wait }),
-                ])
+                PickList(rows: kindRows())
             case .switchOn, .switchOff:
                 let kind: StepKind = pick == .switchOn ? .switchOn : .switchOff
                 if vm.outputs.isEmpty { TText("No switches yet.", color: term.dim) }
-                PickList(rows: vm.outputs.map { o in (o.name + (o.room.isEmpty ? "" : " · \(o.room)"), { add(Step(kind, output: o.key)) }) })
+                PickList(rows: outputRows(kind))
             case .wait:
-                PickList(rows: [1, 2, 3, 5, 10, 15, 20, 30].map { s in ("\(s) s", { add(Step(.wait, seconds: s)) }) })
+                PickList(rows: waitRows())
             }
         }
         .onAppear { name = action.name }
@@ -562,6 +573,34 @@ private struct ActionEditor: View {
             TButton(action: { pick = .kind }) { Text("+ Step").frame(maxWidth: .infinity, minHeight: 44) }
             TText("Power over IR toggles: run it when the devices are off.", size: 12, color: term.dim)
         }
+    }
+
+    private func kindRows() -> [(String, () -> Void)] {
+        var rows: [(String, () -> Void)] = [
+            ("Android TV on", { add(Step(.stickOn)) }),
+            ("Android TV off", { add(Step(.stickOff)) }),
+            ("TV on (Wake-on-LAN)", { add(Step(.tvWake)) }),
+        ]
+        for k in actionIrKeys {
+            let name = k.key.bridgeName
+            rows.append((k.title, { add(Step(.ir, key: name)) }))
+        }
+        rows.append(("Switch on…", { pick = .switchOn }))
+        rows.append(("Switch off…", { pick = .switchOff }))
+        rows.append(("Wait…", { pick = .wait }))
+        return rows
+    }
+
+    private func outputRows(_ kind: StepKind) -> [(String, () -> Void)] {
+        vm.outputs.map { o in
+            let key = o.key
+            let name = o.room.isEmpty ? o.name : o.name + " · " + o.room
+            return (name, { add(Step(kind, output: key)) })
+        }
+    }
+
+    private func waitRows() -> [(String, () -> Void)] {
+        [1, 2, 3, 5, 10, 15, 20, 30].map { seconds in ("\(seconds) s", { add(Step(.wait, seconds: seconds)) }) }
     }
 
     private func add(_ step: Step) {

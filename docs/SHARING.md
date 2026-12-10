@@ -13,7 +13,7 @@ own state never travels. This file is the contract; read it before adding any se
 |---|---|---|---|
 | **Household** | describes the home | when the sender ticks it (on by default) | device list and addresses, output names, rooms, icons, output and room order, the IR Bridge address, the TV for volume and Wake-on-LAN |
 | **Preference** | how a person likes to use the app | when the sender ticks it (on by default); the receiver can still decline | list view ("By room"/"All", rows or grid), menu order and menu names, look (style, colours, scanlines), custom pages, switch layout, the remote's behaviour (haptics, smooth press, keep awake, theater, volume keys), the Android TV app shortcuts |
-| **State** | what the app remembers about itself | never: copying it would only do odd things | the page that was open last, hints already shown, the paired Android TV sticks |
+| **State** | what the app remembers about itself | never: copying it would only do odd things | the page that was open last, hints already shown, the paired Android TV sticks, the iPhone's app icon |
 | **Credential** | passwords, keys | only with "Include passwords" (see below) | the IR bridge login; later a Shelly password |
 
 Then, in the same change:
@@ -139,6 +139,16 @@ phones reach (for example a file on the user's Nextcloud) and is out of scope un
 
 ## The iPhone app
 
-It must read and write exactly this format: the same link, the same payload, the same import rules. Its tests run
-`spec/fixtures/setup-share.json`, whose links were made with Python's zlib rather than the Android app, so both apps
-are checked against an independent encoder.
+It reads and writes exactly this format: the same link, the same payload, the same import rules
+(`ios/Sources/HomeHubCore/Share.swift`). Its tests run `spec/fixtures/setup-share.json`, whose links were made with
+Python's zlib rather than either app, so both apps are checked against an independent encoder. Its deflate is Apple's
+zlib on the phone (a fixed-code encoder when the core is tested on Linux); every standard inflater reads both.
+
+- The keys are the same (`SettingKey` in `SettingKeys.swift`, stored in UserDefaults); the `switch` in `SettingKey.kind`
+  has no default, so a new key does not compile until it is classified, and `ShareTests` checks the shared sets match
+  Android's.
+- One iPhone-only key, `app_icon` (the icon the user picked: iOS asks before every icon change, so the icon does not
+  follow the palette there), is **state**: never shared.
+- The bridge login lives in the Keychain (this device only, no backup).
+- The iPhone registers `homehub://`, so its Camera app opens a shared code like Android's camera does; "Paste link"
+  in Settings > Share reads the clipboard.

@@ -1,10 +1,11 @@
 # Home Hub
 
-One local app (Android first, iPhone later) for the things in the living room that each have their
+One local app (Android and iPhone) for the things in the living room that each have their
 own remote or app: Shelly switches and sockets, an Onkyo A-9050 amplifier (through an IR bridge), an HDMI switch and
 the TV. Everything stays on your home network; away from home it works through your own VPN.
 
-**Status: Android app in daily use, iPhone app next.** The Android app finds the Shelly devices, switches them, shows
+**Status: Android app in daily use; the iPhone app has every feature and is built and tested by CI, still to be
+tried on a real iPhone.** The Android app finds the Shelly devices, switches them, shows
 power, edits their auto-off/auto-on timers, groups them by room with icons and your own order, and shares that setup with
 another phone by QR code ([docs/SHARING.md](docs/SHARING.md)). It drives the amplifier, the TV and the HDMI switch over
 IR, includes the TV remote from [tv-remote](https://github.com/mikachu1302/android-tv-remote) (Android TV stick, TV
@@ -32,18 +33,17 @@ Details of every protocol: [docs/PROTOCOLS.md](docs/PROTOCOLS.md).
 
 ```
 android/    Android app (Kotlin, Jetpack Compose)
-ios/        iPhone app (SwiftUI), starts after the Android first slice, see AGENTS.md
+ios/        iPhone app (SwiftUI) and HomeHubCore, its Swift core (runs the same fixtures), see AGENTS.md
 esphome/    firmware config + setup guide for the IR bridge
 scripts/    small helpers for testing the bridge from a shell
-tools/      gen_launcher_icons.py (launcher icons and splash colours per palette)
-spec/       fixtures/: shared test data for the Android and the later iOS core
+tools/      gen_launcher_icons.py / gen_ios_icons.py (app icons per palette), port_data_to_swift.py (data tables
+            for the iPhone app, generated from the Android sources)
+spec/       fixtures/: shared test data, run by the Android and the iPhone core
 docs/       PLAN.md (status and plan), PROTOCOLS.md (what we talk to), SHARING.md (the shared setup),
             DESIGN.md (the look)
 licenses/   font licences
 AGENTS.md   rules and conventions for contributors and coding agents
 ```
-
-(`ios/` does not exist yet.)
 
 ## Build (Android)
 
@@ -55,6 +55,18 @@ cd android
 
 Needs the Android SDK (platform 37) and a JDK. `local.properties` with `sdk.dir=…` is created per machine
 and is not committed.
+
+## Build (iPhone)
+
+There is no Mac: GitHub Actions builds and tests the iPhone app on a macOS runner (`.github/workflows/ios.yml`) and
+uploads screenshots of every screen and an unsigned IPA. The Swift core also runs on Linux:
+
+```sh
+cd ios
+swift test --build-system native   # HomeHubCore: every file in spec/fixtures, the setup link, the TV protocol
+```
+
+Installing on an iPhone (AltStore, free Apple ID): [docs/iPhone-Installation.md](docs/iPhone-Installation.md).
 
 ## IR Bridge
 

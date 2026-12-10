@@ -178,7 +178,7 @@ struct SettingsScreen: View {
     @State private var page: SettingsPage?
     /// Opened at a page by another page (the Android TV page's "+": app shortcuts)? Then back returns there.
     @State private var direct: SettingsPage?
-    @State private var returnTo: Section?
+    @State private var returnTo: AppSection?
     @State private var started = false
 
     var body: some View {

@@ -84,6 +84,8 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
             link = .connected
             audioTv = Demo.audioTv
             audio = TvAudio(level: 28, muted: false)
+            if Demo.tvScreen == "pairing" { pairing = .waitingForCode(FoundTv(name: "Living room stick", host: "192.0.2.10"), wrongCode: false) }
+            if Demo.tvScreen == "find" { addingTv = true }
         } else {
             let list = store.pairedTvs
             tvs = list

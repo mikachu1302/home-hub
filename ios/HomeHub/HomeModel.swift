@@ -58,7 +58,7 @@ final class HomeModel: ObservableObject {
     let demo = Demo.enabled
 
     @Published private(set) var devices: [SavedDevice]
-    @Published private(set) var section: Section
+    @Published private(set) var section: AppSection
     @Published private(set) var backHint = false
     @Published private(set) var discovering = false
     @Published private(set) var switchView: SwitchView
@@ -87,7 +87,7 @@ final class HomeModel: ObservableObject {
     @Published private var busy = Set<ChannelKey>()
 
     /// A Settings page another page asked for (its name) and where back from it returns to; read once by Settings.
-    @Published var settingsEntry: (page: String, from: Section)?
+    @Published var settingsEntry: (page: String, from: AppSection)?
     /// A custom page is in edit mode: theater mode is off meanwhile.
     @Published var pageEditing = false
     /// A received setup waiting for the user's confirmation.
@@ -185,11 +185,11 @@ final class HomeModel: ObservableObject {
     /// The open custom page, or nil (also when it was deleted, for example by an import).
     var page: CustomPage? { pages.first { $0.id == pageId } }
 
-    func title(_ section: Section) -> String { sectionTitle(section, menuNames) }
+    func title(_ section: AppSection) -> String { sectionTitle(section, menuNames) }
 
     func menuTitle(_ id: String) -> String {
         if let p = pages.first(where: { pageMenuId($0) == id }) { return p.title }
-        return Section(rawValue: id).map(title) ?? id
+        return AppSection(rawValue: id).map(title) ?? id
     }
 
     func moveMenu(_ from: Int, _ delta: Int) {
@@ -198,7 +198,7 @@ final class HomeModel: ObservableObject {
     }
 
     func openMenu(_ id: String) {
-        if let p = pages.first(where: { pageMenuId($0) == id }) { openPage(p.id) } else if let s = Section(rawValue: id) { open(s) }
+        if let p = pages.first(where: { pageMenuId($0) == id }) { openPage(p.id) } else if let s = AppSection(rawValue: id) { open(s) }
     }
 
     func openPage(_ id: String) {
@@ -230,7 +230,7 @@ final class HomeModel: ObservableObject {
     }
 
     /// A blank name goes back to the default title.
-    func renameSection(_ section: Section, _ name: String) {
+    func renameSection(_ section: AppSection, _ name: String) {
         let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { menuNames[section.rawValue] = nil } else { menuNames[section.rawValue] = t }
         if !demo { store.menuNames = menuNames }
@@ -258,7 +258,7 @@ final class HomeModel: ObservableObject {
         LauncherIcon.apply(name)
     }
 
-    func open(_ target: Section) {
+    func open(_ target: AppSection) {
         // The IR send status belongs to the page the key was sent from: a new page starts without one.
         if target != section || target == .page {
             irStatus = nil
@@ -276,7 +276,7 @@ final class HomeModel: ObservableObject {
     func back() { open(.menu) }
 
     /// Opens Settings at `page` (a page name); back from it returns to `from`.
-    func openSettings(_ page: String, from: Section) {
+    func openSettings(_ page: String, from: AppSection) {
         settingsEntry = (page, from)
         open(.settings)
     }
@@ -540,7 +540,7 @@ final class HomeModel: ObservableObject {
     /// Runs `action`'s steps in order (`runSteps`); the header says which failed. Runs on when the page is left; one
     /// action at a time.
     func runAction(_ action: Action, tv: ActionTargets) {
-        if let t = actionTask, !t.isCancelled, actionRun?.done == false {
+        if actionTask != nil && actionRun?.done == false {
             message = "An action is still running"
             return
         }
@@ -548,7 +548,8 @@ final class HomeModel: ObservableObject {
         let names: (String) -> String? = { [weak self] key in self?.outputs.first { $0.key == key }?.name }
         actionTask = Task {
             let result = await runSteps(action, outputName: names, run: { [weak self] step in
-                await self?.runStep(step, tv) ?? "app closed"
+                guard let self else { return "app closed" }
+                return await self.runStep(step, tv)
             }, pause: { ms in
                 try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
             }, progress: { [weak self] text in

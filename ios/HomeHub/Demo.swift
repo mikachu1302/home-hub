@@ -9,7 +9,7 @@ enum Demo {
 
     static var enabled: Bool { defaults.bool(forKey: "demo") }
     /// A `Section` raw value (MENU, SWITCHES, AMP, TV, TV_IR, HDMI, SETTINGS, PAGE).
-    static var section: Section { Section(rawValue: defaults.string(forKey: "demoSection") ?? "") ?? .menu }
+    static var section: AppSection { AppSection(rawValue: defaults.string(forKey: "demoSection") ?? "") ?? .menu }
     /// A Settings page by name ("Devices", "IR Bridge", "Remote", "TV", "Android TV", "Look", "Share", "App icon").
     static var settingsPage: String? { defaults.string(forKey: "demoSettings") }
     /// The Android TV page's screen: remote (default), find, pairing.

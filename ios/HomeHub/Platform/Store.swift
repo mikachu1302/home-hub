@@ -120,9 +120,9 @@ final class Store {
     // MARK: state (this phone only)
 
     var lastPage: String { get { string(.lastPage) ?? "" } set { set(.lastPage, newValue) } }
-    var lastSection: Section {
-        get { Section(rawValue: string(.lastSection) ?? "") ?? .menu }
-        set { set(.lastSection, (newValue == .settings ? Section.menu : newValue).rawValue) }
+    var lastSection: AppSection {
+        get { AppSection(rawValue: string(.lastSection) ?? "") ?? .menu }
+        set { set(.lastSection, (newValue == .settings ? AppSection.menu : newValue).rawValue) }
     }
     var backHintShown: Bool { get { bool(.backHint, false) } set { set(.backHint, newValue) } }
     var appIcon: String { get { string(.appIcon) ?? "" } set { set(.appIcon, newValue) } }

@@ -82,7 +82,8 @@ public let irStepPauseMs: Int64 = 300
 /// Runs [action]'s steps in order (spec/fixtures/action-run.json). [run] does one step and returns nil when it
 /// worked, else why not; a `.wait` step is only a [pause]. A failed step does not stop the others. After an IR key
 /// that went out it pauses 300 ms: the next key right after can get lost. [progress] gets the header line before
-/// each step; [outputName] names switch outputs.
+/// each step; [outputName] names switch outputs. On the main actor, like the app's state it reports to.
+@MainActor
 public func runSteps(
     _ action: Action,
     outputName: (String) -> String?,

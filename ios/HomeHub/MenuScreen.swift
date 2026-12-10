@@ -52,7 +52,7 @@ struct MenuScreen: View {
             }
             if let id = renaming {
                 let page = vm.pages.first { pageMenuId($0) == id }
-                let section = Section(rawValue: id)
+                let section = AppSection(rawValue: id)
                 RenameDialog(current: vm.menuTitle(id), defaultName: section.map(defaultTitle) ?? page?.title ?? "", onSave: { name in
                     if var p = page {
                         let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -93,7 +93,7 @@ struct MenuScreen: View {
         ForEach(Array(vm.menu.enumerated()), id: \.element) { index, id in
             if let page = vm.pages.first(where: { pageMenuId($0) == id }) {
                 MenuEntry(title: page.title, glyph: "pad", line: pageLine(page), lineColor: term.dim, iconColor: term.accent(index)) { vm.openPage(page.id) }
-            } else if let section = Section(rawValue: id) {
+            } else if let section = AppSection(rawValue: id) {
                 let entry: (String, Color) = {
                     switch section {
                     case .switches: return switches
@@ -107,7 +107,7 @@ struct MenuScreen: View {
         }
     }
 
-    private func glyphOf(_ s: Section) -> String {
+    private func glyphOf(_ s: AppSection) -> String {
         switch s {
         case .switches: return "power"
         case .amp: return "speaker"

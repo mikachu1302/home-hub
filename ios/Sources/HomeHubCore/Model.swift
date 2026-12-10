@@ -1,15 +1,15 @@
 import Foundation
 
-/// The app's sections. The menu is the start screen; the others open full screen. Raw values are stored, so they
-/// match the Android names and never change.
-public enum Section: String, CaseIterable {
+/// The app's sections (Android's `Section`; SwiftUI has a `Section` of its own). The menu is the start screen; the
+/// others open full screen. Raw values are stored, so they match the Android names and never change.
+public enum AppSection: String, CaseIterable {
     case menu = "MENU", switches = "SWITCHES", amp = "AMP", tv = "TV", tvIr = "TV_IR", hdmi = "HDMI", settings = "SETTINGS", page = "PAGE"
 }
 
 /// The sections the menu lists, in the default order, with their default titles.
-public let menuSectionList: [Section] = [.switches, .amp, .tv, .tvIr, .hdmi]
+public let menuSectionList: [AppSection] = [.switches, .amp, .tv, .tvIr, .hdmi]
 
-public func defaultTitle(_ section: Section) -> String {
+public func defaultTitle(_ section: AppSection) -> String {
     switch section {
     case .switches: return "Switches"
     case .amp: return "Amplifier"
@@ -23,10 +23,10 @@ public func defaultTitle(_ section: Section) -> String {
 }
 
 /// The menu sections in the user's order (ids are `Section` raw values; unknown ids are ignored, new sections come last).
-public func menuSections(_ order: [String]) -> [Section] { sortByOrder(menuSectionList, { $0.rawValue }, order) }
+public func menuSections(_ order: [String]) -> [AppSection] { sortByOrder(menuSectionList, { $0.rawValue }, order) }
 
 /// The user's title for [section], or the default when none is set.
-public func sectionTitle(_ section: Section, _ names: [String: String]) -> String {
+public func sectionTitle(_ section: AppSection, _ names: [String: String]) -> String {
     let t = names[section.rawValue]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     return t.isEmpty ? defaultTitle(section) : t
 }
