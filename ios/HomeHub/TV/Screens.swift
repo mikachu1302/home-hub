@@ -1,0 +1,152 @@
+import SwiftUI
+import HomeHubCore
+
+private struct BodyText: View {
+    @Environment(\.term) private var term
+    let text: String
+    var color: Color?
+    var body: some View { Text(text).font(term.font(16)).foregroundColor(color ?? term.text).fixedSize(horizontal: false, vertical: true) }
+}
+
+/// The Android TV page (Android's tv/TvSection.kt): the remote, or finding and pairing a TV when none is paired; its
+/// settings and app shortcuts are in Settings > Android TV. Connects while the page is visible and the app is in
+/// front, and closes the connection otherwise.
+struct TvSection: View {
+    @EnvironmentObject private var vm: RemoteViewModel
+    let onAddApp: () -> Void
+
+    var body: some View {
+        Group {
+            if vm.pairing != .none {
+                PairingScreen(state: vm.pairing)
+            } else if let tv = vm.paired, !vm.addingTv {
+                RemoteScreen(tv: tv, onAddApp: onAddApp)
+            } else {
+                // `addingTv`: the user asked to add a TV (here or in Settings), so the search starts at once.
+                FindTvScreen(adding: vm.addingTv)
+            }
+        }
+        .modifier(ConnectWhileVisible())
+    }
+}
+
+/// Connected while this page is shown and the app is in front; closed when the page or the app goes away.
+struct ConnectWhileVisible: ViewModifier {
+    @EnvironmentObject private var vm: RemoteViewModel
+    @Environment(\.scenePhase) private var phase
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { if phase == .active { vm.onForeground() } }
+            .onDisappear { vm.onBackground() }
+            .onChange(of: phase) { p in
+                if p == .active { vm.onForeground() } else if p == .background { vm.onBackground() }
+            }
+    }
+}
+
+/// The page frame for finding and pairing: the usual header (its back key cancels), then the content.
+private struct FindFrame<Content: View>: View {
+    let status: String
+    let onCancel: (() -> Void)?
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let onCancel {
+                    PageHeader("Android TV", status: status, leading: { BackKeyView(onBack: onCancel) }, trailing: { EmptyView() })
+                } else {
+                    PageHeader("Android TV", status: status)
+                }
+                content()
+            }
+            .padding(.init(top: Dimens.topPadding, leading: Dimens.screenPadding, bottom: 32, trailing: Dimens.screenPadding))
+        }
+    }
+}
+
+struct FindTvScreen: View {
+    @EnvironmentObject private var vm: RemoteViewModel
+    @Environment(\.term) private var term
+    let adding: Bool
+    @State private var searching = false
+    @State private var found = [FoundTv]()
+
+    var body: some View {
+        FindFrame(status: adding ? "Add a TV" : "No stick paired yet", onCancel: adding ? vm.cancelAddTv : nil) {
+            // Discovery runs only on the user's action (AGENTS.md): "Add a TV" was one; with nothing paired, "Find TVs" is.
+            if !(searching || adding || Demo.tvScreen == "find") {
+                BodyText(text: "Make sure the TV is on and on the same Wi-Fi, then look for it.")
+                TButton(action: { searching = true }) { Text("Find TVs").frame(maxWidth: .infinity, minHeight: 48) }
+                    .accessibilityIdentifier("find-tvs")
+            } else {
+                Group {
+                    if found.isEmpty {
+                        BodyText(text: "Searching on the Wi-Fi… Make sure the TV is on and on the same network.")
+                        BodyText(text: "If nothing shows up: Settings > Home Hub > Local Network must be on.", color: term.dim)
+                    } else {
+                        BodyText(text: "Tap your TV to pair:")
+                        ForEach(found, id: \.self) { tv in
+                            let already = vm.tvs.contains { $0.name == tv.name }
+                            TButton(action: { vm.startPairing(tv) }) {
+                                Text(already ? "\(tv.name) (paired – pair again)" : tv.name).frame(maxWidth: .infinity, minHeight: 48)
+                            }
+                            .accessibilityIdentifier("tv-" + tv.name)
+                        }
+                    }
+                }
+                .task {
+                    if Demo.enabled {
+                        found = [FoundTv(name: "Living room stick", host: "192.0.2.10"), FoundTv(name: "Bedroom TV", host: "192.0.2.11")]
+                        return
+                    }
+                    for await list in discoverTvs() { found = list }
+                }
+            }
+            if adding { TButton(kind: .text, action: vm.cancelAddTv) { Text("Cancel") } }
+        }
+    }
+}
+
+struct PairingScreen: View {
+    @EnvironmentObject private var vm: RemoteViewModel
+    @Environment(\.term) private var term
+    let state: PairingUi
+    @State private var code = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        FindFrame(status: "Pairing", onCancel: vm.cancelPairing) {
+            switch state {
+            case .starting(let tv):
+                BodyText(text: "Contacting \(tv.name)…")
+            case .waitingForCode(_, let wrong):
+                BodyText(text: "Enter the 6-character code shown on the TV.")
+                if wrong { BodyText(text: "That code was wrong. The TV shows a new one.", color: term.warn) }
+                TextField("Code", text: Binding(
+                    get: { code },
+                    set: { code = String($0.filter { $0.isLetter || $0.isNumber }.prefix(6)).uppercased() }
+                ))
+                .font(term.font(22))
+                .foregroundColor(term.text)
+                .tint(term.primary)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled(true)
+                .focused($focused)
+                .padding(.horizontal, 14)
+                .frame(height: 52)
+                .overlay(term.controlShape.strokeBorder(term.border, lineWidth: 1))
+                .accessibilityIdentifier("pairing-code")
+                TButton(action: { vm.submitCode(code) }) { Text("Pair").frame(maxWidth: .infinity, minHeight: 40) }
+                    .disabled(code.count != 6)
+            case .failed(let message):
+                BodyText(text: "Pairing failed: \(message)", color: term.warn)
+            case .none:
+                EmptyView()
+            }
+            TButton(kind: .text, action: vm.cancelPairing) { Text("Cancel") }
+        }
+        .onAppear { focused = true }
+    }
+}

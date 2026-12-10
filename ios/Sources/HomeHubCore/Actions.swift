@@ -113,6 +113,7 @@ public func runSteps(
 }
 
 /// The stick and the TV's network side, for running steps; implemented by the Android TV view model.
+@MainActor
 public protocol ActionTargets: AnyObject {
     /// Brings the stick to [on]; nil when done, else why not.
     func stickPower(_ on: Bool) async -> String?

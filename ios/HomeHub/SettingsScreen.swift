@@ -1,0 +1,659 @@
+import SwiftUI
+import UIKit
+import HomeHubCore
+
+// MARK: - building blocks (tv-remote's settings parts)
+
+/// The big round back button of the settings screens.
+struct BackButton: View {
+    @Environment(\.term) private var term
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Glyph(name: "arrow-left", color: term.primary, size: 26, strokeWidth: 2.6)
+                .frame(width: 52, height: 52)
+                .pane(term.crt ? term.controlShape : .round)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back")
+        .accessibilityIdentifier("back")
+    }
+}
+
+/// A screen title with the back button in front.
+struct ScreenHeader: View {
+    @Environment(\.term) private var term
+    let title: String
+    let onBack: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                BackButton(action: onBack)
+                Text(title).font(term.font(24, bold: true)).foregroundColor(term.text).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
+            FlagLine()
+        }
+    }
+}
+
+/// A section headline with a divider above and an optional "i" that unfolds an explanation.
+struct SettingsSection: View {
+    @Environment(\.term) private var term
+    let title: String
+    var info: String?
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Rectangle().fill(term.border.opacity(0.5)).frame(height: 1).padding(.top, 16).padding(.bottom, 4)
+            HStack(spacing: 0) {
+                Text(title).font(term.font(13, bold: true)).foregroundColor(term.primary).accessibilityAddTraits(.isHeader)
+                if info != nil { InfoButton(open: open) { open.toggle() } }
+                Spacer(minLength: 0)
+            }
+            .frame(height: 32)
+            if let info, open { InfoText(text: info).padding(.bottom, 4) }
+            Spacer().frame(height: 6)
+        }
+    }
+}
+
+/// A small "i" that unfolds an explanation: keeps the lists short, the detail one tap away.
+struct InfoButton: View {
+    @Environment(\.term) private var term
+    let open: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Glyph(name: "info", color: open ? term.primary : term.dim, size: 18).frame(width: 40, height: 40).contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .frame(width: 40, height: 32)
+        .accessibilityLabel(open ? "Hide details" : "Show details")
+    }
+}
+
+struct InfoText: View {
+    @Environment(\.term) private var term
+    let text: String
+    var body: some View { Text(text).font(term.font(12)).foregroundColor(term.dim).fixedSize(horizontal: false, vertical: true) }
+}
+
+/// A bordered panel for a section's content.
+struct SectionCard<Content: View>: View {
+    @Environment(\.term) private var term
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0, content: content)
+            .padding(.horizontal, 16).padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(term.controlShape.strokeBorder(term.border, lineWidth: 1))
+            .clipShape(term.controlShape)
+    }
+}
+
+/// A row that opens another page: bordered, with a summary and a chevron, so it reads as tappable.
+struct NavRow: View {
+    @Environment(\.term) private var term
+    let title: String
+    let subtitle: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(term.font(17, bold: true)).foregroundColor(term.text).lineLimit(1)
+                    Text(subtitle).font(term.font(12)).foregroundColor(term.dim).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Glyph(name: "right", color: term.primary, size: 22, strokeWidth: 2.6)
+            }
+            .padding(16)
+            .pane()
+            .contentShape(term.controlShape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title), \(subtitle)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("nav-" + title)
+    }
+}
+
+struct SwitchRow: View {
+    @Environment(\.term) private var term
+    let title: String
+    let info: String
+    let isOn: Bool
+    let onChange: (Bool) -> Void
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Text(title).font(term.font(16, bold: true)).foregroundColor(term.text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                InfoButton(open: open) { open.toggle() }
+                Spacer(minLength: 8)
+                Toggle("", isOn: Binding(get: { isOn }, set: onChange))
+                    .labelsHidden().tint(term.primary)
+                    .accessibilityLabel(title).accessibilityIdentifier("switch-" + title)
+            }
+            if open { InfoText(text: info).padding(.bottom, 8).padding(.trailing, 64) }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// A check result with a mark, so it does not rely on colour alone.
+private struct CheckResult: View {
+    @Environment(\.term) private var term
+    let ok: Bool
+    let text: String
+    var body: some View { TText((ok ? "✓ " : "✗ ") + text, size: 13, color: ok ? term.primary : term.warn).fixedSize(horizontal: false, vertical: true) }
+}
+
+// MARK: - Settings
+
+/// The pages under Settings; nil is the overview.
+private enum SettingsPage: String, CaseIterable {
+    case devices = "Devices", bridge = "IR Bridge", remote = "Remote", tv = "TV", androidTv = "Android TV", apps = "App shortcuts",
+         look = "Look", share = "Share"
+
+    var parent: SettingsPage? { self == .apps ? .androidTv : nil }
+}
+
+/// Settings: an overview with one row per topic and a short summary; each row opens its own page (docs/DESIGN.md).
+/// Back goes from a page to the overview, from the overview to the menu.
+struct SettingsScreen: View {
+    @EnvironmentObject private var vm: HomeModel
+    @EnvironmentObject private var tvVm: RemoteViewModel
+    @Environment(\.term) private var term
+    @State private var page: SettingsPage?
+    /// Opened at a page by another page (the Android TV page's "+": app shortcuts)? Then back returns there.
+    @State private var direct: SettingsPage?
+    @State private var returnTo: Section?
+    @State private var started = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                ScreenHeader(title: page?.rawValue ?? "Settings", onBack: goBack)
+                Spacer().frame(height: 2)
+                switch page {
+                case nil: overview
+                case .devices: DevicesPage()
+                case .bridge: BridgePage()
+                case .remote: RemoteSettingsPage()
+                case .tv: TvSettingsPage()
+                case .androidTv: AndroidTvSettingsPage(onApps: { page = .apps }, onAddTv: { tvVm.beginAddTv(); vm.open(.tv) })
+                case .apps: AppShortcutsList()
+                case .look: LookPage()
+                case .share: SharePage()
+                }
+            }
+            .padding(.init(top: Dimens.topPadding, leading: 20, bottom: 32, trailing: 20))
+        }
+        .environment(\.backAction, goBack)
+        .onAppear {
+            guard !started else { return }
+            started = true
+            if let entry = vm.settingsEntry {
+                direct = SettingsPage(rawValue: entry.page)
+                returnTo = entry.from
+                page = direct
+                vm.settingsEntry = nil
+            } else if Demo.enabled, let name = Demo.settingsPage {
+                page = name == "Share QR" ? .share : SettingsPage(rawValue: name)
+            }
+        }
+    }
+
+    private func goBack() {
+        if page == nil { vm.back() } else if page == direct, let returnTo { vm.open(returnTo) } else { page = page?.parent }
+    }
+
+    @ViewBuilder private var overview: some View {
+        let outputs = vm.devices.reduce(0) { $0 + $1.channels }
+        NavRow(title: "Devices", subtitle: vm.devices.isEmpty ? "None yet" : "Shelly · \(vm.devices.count) devices, \(outputs) outputs") { page = .devices }
+        NavRow(title: "IR Bridge", subtitle: vm.irBridge.isEmpty ? "Not set up" : vm.bridgeCheck.map { $0.ok ? "✓ Works" : "✗ Check failed" } ?? "Set up") { page = .bridge }
+        let r = tvVm.settings
+        let remote = [r.haptics ? "haptics" : nil, r.keepAwake ? "keep awake" : nil, r.theater ? "theater" : nil].compactMap { $0 }.joined(separator: ", ")
+        NavRow(title: "Remote", subtitle: remote.isEmpty ? "Keys and screen" : remote.capitalizedFirst) { page = .remote }
+        NavRow(title: "TV", subtitle: tvVm.audioTv.map { $0.name + " · volume" + ($0.mac != nil ? ", Wake-on-LAN" : "") } ?? "Network volume and Wake-on-LAN not set up") { page = .tv }
+        NavRow(title: "Android TV", subtitle: tvVm.paired.map { "\($0.name) · app shortcuts" } ?? "No stick paired yet") { page = .androidTv }
+        NavRow(title: "Look", subtitle: "\(vm.appearance.style.label) · \(Palette.byId(vm.appearance.palette).name)") { page = .look }
+        NavRow(title: "Share", subtitle: "With another phone") { page = .share }
+        InfoText(text: "Home Hub \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · talks only to devices on your network.")
+            .padding(.top, 12)
+    }
+}
+
+private struct DevicesPage: View {
+    @EnvironmentObject private var vm: HomeModel
+    @Environment(\.term) private var term
+    @State private var forgetting: SavedDevice?
+
+    var body: some View {
+        TButton(action: vm.discover) { Text(vm.discovering ? "Searching…" : "Find devices").frame(maxWidth: .infinity, minHeight: 44) }
+            .disabled(vm.discovering)
+            .accessibilityIdentifier("find-devices")
+        InfoText(text: "At home, on the Wi-Fi. Give devices fixed addresses in the router. The first time, iOS asks whether Home Hub may find devices on your network: allow it.")
+        if !vm.devices.isEmpty {
+            SettingsSection(title: "Shelly · \(vm.devices.count) devices, \(vm.devices.reduce(0) { $0 + $1.channels }) outputs")
+            SectionCard {
+                ForEach(Array(vm.devices.enumerated()), id: \.element.id) { i, d in
+                    if i > 0 { Rectangle().fill(term.border.opacity(0.5)).frame(height: 1) }
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            TText("\(d.app) · \(d.channels) output\(d.channels > 1 ? "s" : "")", bold: true)
+                            TText(d.address + " · " + (0..<d.channels).map { d.nameOf($0) }.joined(separator: " · "), size: 12, color: term.dim)
+                        }
+                        Spacer(minLength: 0)
+                        TButton(kind: .text, action: { forgetting = d }) { Text("Forget") }
+                    }
+                    .padding(.vertical, 10)
+                }
+            }
+        }
+        if let d = forgetting {
+            Dialog(title: "Forget \(d.app)?") {
+                TText("Its names, rooms and icons on this phone go too. \"Find devices\" finds it again.", color: term.dim)
+            } buttons: {
+                TButton(kind: .text, action: { forgetting = nil }) { Text("Cancel") }
+                TButton(kind: .text, action: { vm.forgetDevice(d.id); forgetting = nil }) { Text("Forget").foregroundColor(term.warn) }
+            }
+        }
+    }
+}
+
+private struct BridgePage: View {
+    @EnvironmentObject private var vm: HomeModel
+    @Environment(\.term) private var term
+    @State private var editing = false
+    @State private var address = ""
+    @State private var user = ""
+    @State private var password = ""
+    @State private var showPassword = false
+
+    var body: some View {
+        if editing {
+            VStack(alignment: .leading, spacing: 10) {
+                TField(label: "Address", text: $address, keyboard: .URL)
+                TField(label: "User", text: $user, keyboard: .asciiCapable)
+                HStack(alignment: .bottom) {
+                    TField(label: "Password", text: $password, secure: !showPassword, keyboard: .asciiCapable)
+                    TButton(kind: .text, action: { showPassword.toggle() }) { Text(showPassword ? "Hide" : "Show") }
+                }
+                TButton(kind: .outlined, action: { vm.checkBridge(address: address, user: user, password: password) }) {
+                    Text(vm.checkingBridge ? "Checking…" : "Check").frame(maxWidth: .infinity, minHeight: 40)
+                }
+                .disabled(vm.checkingBridge)
+                if let r = vm.bridgeCheck { CheckResult(ok: r.ok, text: r.text) }
+                InfoText(text: "User and password: web_username and web_password from its firmware. The password is stored in the iPhone's Keychain.")
+                HStack {
+                    TButton(kind: .text, action: { editing = false }) { Text("Cancel") }
+                    Spacer()
+                    TButton(action: { vm.saveBridge(address: address, user: user, password: password); editing = false }) { Text("Save") }
+                        .accessibilityIdentifier("save-bridge")
+                }
+            }
+        } else {
+            SectionCard {
+                VStack(alignment: .leading, spacing: 2) {
+                    if vm.irBridge.isEmpty {
+                        TText("Not set up", bold: true)
+                        InfoText(text: "Sends the IR codes for amplifier, TV and HDMI Switch.")
+                    } else {
+                        TText(vm.irBridge, bold: true)
+                        InfoText(text: vm.bridgeLogin.map { "Login: \($0.user)" } ?? "No login")
+                    }
+                }
+                .padding(.vertical, 10)
+            }
+            HStack(spacing: Dimens.gap) {
+                TButton(kind: .outlined, action: {
+                    address = vm.irBridge; user = vm.bridgeLogin?.user ?? ""; password = vm.bridgeLogin?.password ?? ""
+                    editing = true
+                }) { Text(vm.irBridge.isEmpty ? "Set up" : "Change").frame(maxWidth: .infinity, minHeight: 44) }
+                    .accessibilityIdentifier("bridge-setup")
+                if !vm.irBridge.isEmpty {
+                    TButton(kind: .outlined, action: vm.checkBridge) { Text(vm.checkingBridge ? "Checking…" : "Check").frame(maxWidth: .infinity, minHeight: 44) }
+                        .disabled(vm.checkingBridge)
+                }
+            }
+            if let r = vm.bridgeCheck { CheckResult(ok: r.ok, text: r.text) }
+        }
+    }
+}
+
+/// Style (two cards), scanlines for the CRT style, the palettes, and the app icon (iOS asks before every change).
+private struct LookPage: View {
+    @EnvironmentObject private var vm: HomeModel
+    @Environment(\.term) private var term
+
+    var body: some View {
+        let look = vm.appearance
+        SettingsSection(title: "Style")
+        HStack(alignment: .top, spacing: 10) {
+            ForEach(UiStyle.allCases, id: \.self) { style in
+                let selected = look.style == style
+                Button { vm.updateAppearance { $0.style = style } } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(style.label).font(term.font(16, bold: true)).foregroundColor(selected ? term.primary : term.text)
+                        Text(style.blurb).font(term.font(12)).foregroundColor(term.dim)
+                    }
+                    .padding(.init(top: 12, leading: 12, bottom: 12, trailing: 30))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .overlay(term.controlShape.strokeBorder(selected ? term.primary : term.border, lineWidth: selected ? 2 : 1))
+                    .overlay(alignment: .topTrailing) { if selected { Glyph(name: "check", color: term.primary, size: 18, strokeWidth: 3).padding(8) } }
+                    .contentShape(term.controlShape)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(style.label + (selected ? ", selected" : ""))
+                .accessibilityIdentifier("style-\(style.rawValue)")
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        if look.style == .crt {
+            Spacer().frame(height: 10)
+            SectionCard {
+                SwitchRow(title: "Scanlines", info: "Fine horizontal lines and a darker rim, like an old monitor.", isOn: look.scanlines) { on in
+                    vm.updateAppearance { $0.scanlines = on }
+                }
+            }
+        }
+        SettingsSection(title: "Colors")
+        VStack(spacing: 10) {
+            ForEach(Array(stride(from: 0, to: PaletteData.all.count, by: 2)), id: \.self) { start in
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(PaletteData.all[start..<min(start + 2, PaletteData.all.count)], id: \.id) { palette in
+                        PaletteChip(palette: palette, selected: palette.id == Palette.byId(look.palette).id) {
+                            vm.updateAppearance { $0.palette = palette.id }
+                        }
+                    }
+                    if start + 1 >= PaletteData.all.count { Spacer().frame(maxWidth: .infinity) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        SettingsSection(title: "App icon", info: "One icon per palette. iOS asks for confirmation each time the icon changes, so it does not follow the colours by itself.")
+        let current = vm.appIcon.isEmpty ? "neon" : vm.appIcon
+        VStack(spacing: 10) {
+            ForEach(Array(stride(from: 0, to: PaletteData.all.count, by: 4)), id: \.self) { start in
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(PaletteData.all[start..<min(start + 4, PaletteData.all.count)], id: \.id) { palette in
+                        let selected = palette.id == current
+                        Button { vm.pickIcon(palette.id) } label: {
+                            VStack(spacing: 6) {
+                                AppIconPreview(palette: palette.id, size: 52)
+                                Text(palette.name).font(term.font(11)).foregroundColor(selected ? term.primary : term.text).lineLimit(2).multilineTextAlignment(.center)
+                            }
+                            .padding(.vertical, 8).frame(maxWidth: .infinity)
+                            .overlay(term.controlShape.strokeBorder(selected ? term.primary : term.border, lineWidth: selected ? 2 : 1))
+                            .contentShape(term.controlShape)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("App icon: \(palette.name)" + (selected ? ", selected" : ""))
+                        .accessibilityIdentifier("icon-" + palette.id)
+                    }
+                    if start + 4 > PaletteData.all.count {
+                        ForEach(0..<(start + 4 - PaletteData.all.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity) }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        TButton(kind: .text, action: { vm.pickIcon(look.palette) }) { Text("Use the icon of the current colors") }
+    }
+}
+
+/// A palette drawn in its own colours: name, swatches, a check when selected.
+private struct PaletteChip: View {
+    @Environment(\.term) private var term
+    let palette: Palette
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let shape = term.controlShape
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(palette.name).font(term.font(14, bold: true)).foregroundColor(Color(hex: palette.text)).lineLimit(1)
+                // Pride shows its six stripes, the others their four main colours.
+                let dots = palette.stripes ?? [palette.primary, palette.action, palette.soft, palette.text]
+                HStack(spacing: dots.count > 4 ? 4 : 6) {
+                    ForEach(Array(dots.enumerated()), id: \.offset) { _, c in Circle().fill(Color(hex: c)).frame(width: dots.count > 4 ? 16 : 18, height: dots.count > 4 ? 16 : 18) }
+                }
+            }
+            .padding(.init(top: 12, leading: 12, bottom: 12, trailing: 30))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(shape.fill(Color(hex: palette.bg)))
+            .overlay(shape.strokeBorder(selected ? Color(hex: palette.primary) : Color(hex: palette.border), lineWidth: selected ? 3 : 1))
+            .overlay(alignment: .topTrailing) { if selected { Glyph(name: "check", color: Color(hex: palette.primary), size: 18, strokeWidth: 3).padding(8) } }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(palette.name + (selected ? ", selected" : ""))
+        .accessibilityIdentifier("palette-" + palette.id)
+    }
+}
+
+private struct SharePage: View {
+    @EnvironmentObject private var vm: HomeModel
+    @State private var sharing = false
+
+    var body: some View {
+        TButton(action: { sharing = true }) { Text("Show QR code").frame(maxWidth: .infinity, minHeight: 44) }
+            .disabled(vm.devices.isEmpty && vm.irBridge.isEmpty && !Demo.enabled)
+            .accessibilityIdentifier("show-qr")
+        TButton(kind: .outlined, action: {
+            let text = UIPasteboard.general.string ?? ""
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                vm.message = "The clipboard is empty. Copy the setup link first."
+            } else {
+                vm.offerImport(text)
+            }
+        }) { Text("Paste link").frame(maxWidth: .infinity, minHeight: 44) }
+        InfoText(text: "To take over another phone's setup: scan its QR code with the Camera app, or copy its link and tap \"Paste link\".")
+        if sharing || (Demo.enabled && Demo.settingsPage == "Share QR") {
+            ShareDialog(onDismiss: { sharing = false })
+        }
+    }
+}
+
+// MARK: - the TV pages (tv-remote's settings, split over three pages)
+
+/// Settings > Remote: haptics, keep awake and theater mode for every control page; smooth press for the stick.
+private struct RemoteSettingsPage: View {
+    @EnvironmentObject private var vm: RemoteViewModel
+
+    var body: some View {
+        let s = vm.settings
+        SettingsSection(title: "Keys and screen")
+        SectionCard {
+            SwitchRow(title: "Haptic feedback", info: "A light vibration when a key is pressed, on every page.", isOn: s.haptics) { v in vm.updateSettings { $0.haptics = v } }
+            SwitchRow(title: "Keep screen awake",
+                      info: "The screen stays on while a control page is open: Amplifier, TV, Android TV, HDMI Switch and your own pages.",
+                      isOn: s.keepAwake) { v in vm.updateSettings { $0.keepAwake = v } }
+            SwitchRow(title: "Theater mode",
+                      info: "Dims the screen when a control page is left untouched, to save battery and reduce glare while watching.",
+                      isOn: s.theater) { v in vm.updateSettings { $0.theater = v } }
+        }
+        SettingsSection(title: "Android TV")
+        SectionCard {
+            SwitchRow(title: "Smooth press", info: "Holding volume, channel or a direction on the stick acts like holding a key on a physical remote.",
+                      isOn: s.smoothPress) { v in vm.updateSettings { $0.smoothPress = v } }
+        }
+    }
+}
+
+/// Settings > TV: the TV's own volume over the network and switching it on (Wake-on-LAN).
+private struct TvSettingsPage: View {
+    @EnvironmentObject private var vm: RemoteViewModel
+    @Environment(\.term) private var term
+    @State private var choosing = false
+    @State private var waited = false
+
+    var body: some View {
+        SettingsSection(
+            title: "Volume and power",
+            info: "TVs with a UPnP media renderer (Hisense VIDAA has one) let apps read and set their volume over the network, so the volume keys "
+                + "control the TV itself and show its level. The first time, the TV asks on screen whether this phone may control it: allow it with "
+                + "the TV's remote. To switch the TV on from standby the app sends a Wake-on-LAN packet: turn that on in the TV's settings and "
+                + "enter the TV's MAC address here (six hex pairs; the TV lists it under network information). It works once the TV is fully in "
+                + "standby, a few minutes after switching it off. iOS only lets apps with a special Apple permission send broadcasts, so on an "
+                + "iPhone the packet goes to the TV's own address."
+        )
+        SectionCard {
+            let current = vm.audioTv
+            HStack {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(current?.name ?? "No TV chosen").font(term.font(16, bold: true)).foregroundColor(term.text).lineLimit(1)
+                    Text(status(current)).font(term.font(12)).foregroundColor(term.dim)
+                }
+                Spacer(minLength: 0)
+                TButton(kind: .text, action: { choosing = true }) { Text(current == nil ? "Choose" : "Change") }
+                if current != nil { TButton(kind: .text, action: { vm.setAudioTv(nil) }) { Text("Remove") } }
+            }
+            .padding(.vertical, 4)
+            if let current {
+                SwitchRow(title: "Volume keys control the TV", info: "Off: the volume keys go to the stick again.", isOn: vm.settings.tvVolume) { v in
+                    vm.updateSettings { $0.tvVolume = v }
+                }
+                MacField(initial: current.mac ?? "").id(current.name)
+            }
+        }
+        // The volume is read only while a remote page or this one is shown; give the first reading a moment.
+        .onAppear { vm.showAudioStatus(true) }
+        .onDisappear { vm.showAudioStatus(false) }
+        .task(id: vm.audioTv?.host) {
+            waited = false
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            waited = true
+        }
+        .sheet(isPresented: $choosing) { ChooseAudioTvSheet().themed(term).environmentObject(vm) }
+    }
+
+    private func status(_ current: AudioTv?) -> String {
+        guard current != nil else { return "Volume: the stick" }
+        if let audio = vm.audio { return "Connected, volume \(audio.level)" }
+        if !waited || !vm.settings.tvVolume { return vm.settings.tvVolume ? "Checking…" : "Volume keys go to the stick" }
+        return "Not answering (TV off?)"
+    }
+}
+
+private struct MacField: View {
+    @EnvironmentObject private var vm: RemoteViewModel
+    @Environment(\.term) private var term
+    @State private var text: String
+
+    init(initial: String) { _text = State(initialValue: initial) }
+
+    private var valid: Bool { text.trimmingCharacters(in: .whitespaces).isEmpty || Wol.parseMac(text) != nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("TV MAC address (Wake-on-LAN)").font(term.font(12)).foregroundColor(term.dim)
+            TextField("AA:BB:CC:DD:EE:FF", text: $text)
+                .font(term.font(16)).foregroundColor(term.text).tint(term.primary)
+                .textInputAutocapitalization(.characters).autocorrectionDisabled(true)
+                .padding(.horizontal, 12).frame(height: 44)
+                .overlay(term.controlShape.strokeBorder(valid ? term.border : term.warn, lineWidth: 1))
+                .onChange(of: text) { value in if valid { vm.setWakeAddress(value) } }
+                .accessibilityLabel("TV MAC address (Wake-on-LAN)")
+            if !valid { Text("Six pairs of hex digits, like AA:BB:CC:DD:EE:FF").font(term.font(12)).foregroundColor(term.warn) }
+        }
+        .padding(.vertical, 8)
+    }
+}
+
+/// Searches the network for TVs with a UPnP renderer; each is chosen with its own button.
+private struct ChooseAudioTvSheet: View {
+    @EnvironmentObject private var vm: RemoteViewModel
+    @Environment(\.term) private var term
+    @Environment(\.dismiss) private var dismiss
+    @State private var round = 0
+    @State private var found: [AudioTv]?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Choose the TV").font(term.font(22, bold: true)).foregroundColor(term.text)
+            if let found {
+                if found.isEmpty { Text("Nothing found. The TV must be on and on the same Wi-Fi.").font(term.font(14)).foregroundColor(term.dim) }
+                ForEach(found, id: \.host) { item in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(item.name).font(term.font(16, bold: true)).foregroundColor(term.text).lineLimit(1)
+                            Text(item.host).font(term.font(12)).foregroundColor(term.dim)
+                        }
+                        Spacer(minLength: 0)
+                        TButton(kind: .outlined, action: {
+                            // Keep the wake address when the same TV is chosen again.
+                            var chosen = item
+                            if vm.audioTv?.name == item.name { chosen.mac = vm.audioTv?.mac }
+                            vm.setAudioTv(chosen)
+                            dismiss()
+                        }) { Text("Use") }
+                    }
+                }
+            } else {
+                Text("Searching…").font(term.font(14)).foregroundColor(term.dim)
+            }
+            Spacer(minLength: 0)
+            HStack {
+                TButton(kind: .text, action: { dismiss() }) { Text("Close") }
+                Spacer()
+                TButton(kind: .text, action: { round += 1 }) { Text("Search again") }
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .task(id: round) {
+            found = nil
+            found = Demo.enabled ? [Demo.audioTv] : await discoverAudioTvs()
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// Settings > Android TV: the paired sticks and the app shortcuts.
+private struct AndroidTvSettingsPage: View {
+    @EnvironmentObject private var vm: RemoteViewModel
+    @Environment(\.term) private var term
+    let onApps: () -> Void
+    let onAddTv: () -> Void
+
+    var body: some View {
+        SettingsSection(title: "Connected TVs")
+        SectionCard {
+            ForEach(vm.tvs, id: \.name) { item in
+                HStack {
+                    VStack(alignment: .leading, spacing: 0) {
+                        TText(item.name, bold: true).lineLimit(1)
+                        if item == vm.paired { TText("In use", size: 12, color: term.primary) }
+                    }
+                    Spacer(minLength: 0)
+                    if item != vm.paired { TButton(kind: .text, action: { vm.selectTv(item) }) { Text("Use") } }
+                    TButton(kind: .text, action: { vm.forgetTv(item) }) { Text("Forget") }
+                }
+                .padding(.vertical, 4)
+            }
+            TButton(kind: .outlined, action: onAddTv) { Text(vm.tvs.isEmpty ? "Pair a TV…" : "Add a TV…") }.padding(.vertical, 8)
+        }
+        SettingsSection(title: "Applications")
+        NavRow(title: "App shortcuts", subtitle: "\(vm.apps.count) apps", action: onApps)
+    }
+}
+
+/// tv-remote's app shortcuts screen without its own header (Settings draws it).
+private struct AppShortcutsList: View {
+    @Environment(\.backAction) private var back
+    var body: some View { AppShortcutsScreen(onBack: { back?() }, embedded: true) }
+}

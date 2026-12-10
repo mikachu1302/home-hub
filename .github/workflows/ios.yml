@@ -1,0 +1,174 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', 'spec/**', 'tools/port_data_to_swift.py', 'android/app/src/main/java/io/github/mikachu1302/homehub/core/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devicetypes | grep -i "iphone" | head -40
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generated data is current
+        run: python3 tools/port_data_to_swift.py --check
+
+      - name: Core tests (pure Swift package, every file in spec/fixtures)
+        working-directory: ios
+        run: swift test
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Create and boot an iPhone 13 mini simulator
+        id: sim
+        run: |
+          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c "
+          import json,sys
+          rts=[r for r in json.load(sys.stdin)['runtimes'] if r.get('isAvailable') and r['identifier'].split('.')[-1].startswith('iOS')]
+          rts.sort(key=lambda r:[int(x) for x in r['version'].split('.')])
+          print(rts[-1]['identifier'])")
+          echo "runtime: $RUNTIME"
+          UDID=""
+          for TYPE in com.apple.CoreSimulator.SimDeviceType.iPhone-13-mini com.apple.CoreSimulator.SimDeviceType.iPhone-12-mini com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation; do
+            UDID=$(xcrun simctl create "Home Hub test phone" "$TYPE" "$RUNTIME" 2>/dev/null) && { echo "device type: $TYPE"; break; } || UDID=""
+          done
+          [ -n "$UDID" ] || { echo "no small iPhone simulator could be created"; exit 1; }
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Build and test (unit tests and UI tests on the simulator)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          mkdir -p ../build
+          xcodebuild test \
+            -project HomeHub.xcodeproj -scheme HomeHub \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath ../build/derived \
+            -resultBundlePath ../build/tests.xcresult \
+            -parallel-testing-enabled NO \
+            -retry-tests-on-failure -test-iterations 2 \
+            CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES \
+            > ../build/xcodebuild.log 2>&1 || { tail -5 ../build/xcodebuild.log; false; }
+
+      - name: Errors and failed tests (compact)
+        if: always()
+        run: grep -hE "error:|\\*\\* TEST|failed \\(|Test Case .* failed" build/xcodebuild.log | sed 's|/Users/runner/work/[^/]*/[^/]*/||' | sort -u | head -80 || true
+
+      - name: Screenshots of every screen
+        if: always()
+        run: |
+          UDID=${{ steps.sim.outputs.udid }}
+          APP=$(find build/derived/Build/Products -name HomeHub.app -path "*iphonesimulator*" | head -1)
+          echo "app: $APP"
+          [ -n "$APP" ] || exit 0
+          mkdir -p build/shots
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl ui "$UDID" appearance dark || true
+          shot() { # name, launch arguments...
+            NAME=$1; shift
+            xcrun simctl terminate "$UDID" io.github.mikachu1302.homehub >/dev/null 2>&1 || true
+            xcrun simctl launch "$UDID" io.github.mikachu1302.homehub -demo YES "$@" >/dev/null
+            sleep 3
+            xcrun simctl io "$UDID" screenshot "build/shots/$NAME.png"
+            xcrun simctl spawn "$UDID" launchctl list | grep -q "UIKitApplication:io.github.mikachu1302.homehub" || echo "NOT RUNNING after launch: $NAME" | tee -a build/shots/NOT_RUNNING.txt
+          }
+          shot menu-crt-neon            -demoStyle crt   -demoPalette neon
+          shot menu-glass-pride         -demoStyle glass -demoPalette pride
+          shot menu-edit-glass          -demoStyle glass -demoEdit YES
+          shot switches-crt-rooms       -demoStyle crt   -demoSection SWITCHES
+          shot switches-glass-grid      -demoStyle glass -demoSection SWITCHES -demoLayout grid
+          shot switches-glass-all       -demoStyle glass -demoSection SWITCHES -demoView all
+          shot switches-edit-crt        -demoStyle crt   -demoSection SWITCHES -demoEdit YES
+          shot output-sheet-glass       -demoStyle glass -demoSection SWITCHES -demoOutput YES
+          shot amp-crt                  -demoStyle crt   -demoSection AMP
+          shot amp-glass-pride          -demoStyle glass -demoPalette pride -demoSection AMP
+          shot tv-ir-glass              -demoStyle glass -demoSection TV_IR
+          shot tv-ir-crt-amber          -demoStyle crt   -demoPalette amber -demoSection TV_IR
+          shot hdmi-glass-pride         -demoStyle glass -demoPalette pride -demoSection HDMI
+          shot hdmi-crt                 -demoStyle crt   -demoSection HDMI
+          shot atv-glass                -demoStyle glass -demoSection TV
+          shot atv-crt                  -demoStyle crt   -demoSection TV
+          shot atv-numbers-glass        -demoStyle glass -demoSection TV -demoTvPage 1
+          shot atv-more-crt             -demoStyle crt   -demoSection TV -demoTvPage 2
+          shot atv-stick-off-glass      -demoStyle glass -demoSection TV -demoStickOn NO
+          shot atv-keyboard-glass       -demoStyle glass -demoSection TV -demoTv keyboard
+          shot atv-pairing-glass        -demoStyle glass -demoSection TV -demoTv pairing
+          shot atv-find-crt             -demoStyle crt   -demoSection TV -demoTv find
+          shot page-glass               -demoStyle glass -demoSection PAGE
+          shot page-crt-nord            -demoStyle crt   -demoPalette nord -demoSection PAGE
+          shot page-edit-glass          -demoStyle glass -demoSection PAGE -demoEdit YES
+          shot settings-crt             -demoStyle crt   -demoSection SETTINGS
+          shot settings-devices-glass   -demoStyle glass -demoSection SETTINGS -demoSettings Devices
+          shot settings-bridge-glass    -demoStyle glass -demoSection SETTINGS -demoSettings "IR Bridge"
+          shot settings-remote-crt      -demoStyle crt   -demoSection SETTINGS -demoSettings Remote
+          shot settings-tv-glass        -demoStyle glass -demoSection SETTINGS -demoSettings TV
+          shot settings-atv-glass       -demoStyle glass -demoSection SETTINGS -demoSettings "Android TV"
+          shot settings-apps-crt        -demoStyle crt   -demoSection SETTINGS -demoSettings "App shortcuts"
+          shot settings-look-glass      -demoStyle glass -demoSection SETTINGS -demoSettings Look
+          shot settings-share-qr-glass  -demoStyle glass -demoSection SETTINGS -demoSettings "Share QR"
+          shot import-dialog-crt        -demoStyle crt   -demoImport YES
+
+      - name: Crash reports
+        if: always()
+        run: |
+          mkdir -p build/crash
+          cp ~/Library/Logs/DiagnosticReports/*HomeHub* build/crash/ 2>/dev/null || true
+          ls build/crash
+
+      - name: Unsigned IPA (for sideloading tools that sign it)
+        if: always()
+        working-directory: ios
+        run: |
+          xcodebuild build -project HomeHub.xcodeproj -scheme HomeHub -configuration Release -sdk iphoneos \
+            -derivedDataPath ../build/device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > ../build/device.log || { tail -40 ../build/device.log; exit 1; }
+          APP=$(find ../build/device/Build/Products -name HomeHub.app -path "*iphoneos*" | head -1)
+          [ -n "$APP" ] || exit 0
+          mkdir -p ../build/ipa/Payload
+          cp -R "$APP" ../build/ipa/Payload/
+          (cd ../build/ipa && zip -qry HomeHub-unsigned.ipa Payload)
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: build/shots
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: |
+            build/tests.xcresult
+            build/xcodebuild.log
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crash-reports
+          path: build/crash
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipa-unsigned
+          path: build/ipa/HomeHub-unsigned.ipa
+          if-no-files-found: ignore

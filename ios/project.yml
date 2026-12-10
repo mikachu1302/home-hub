@@ -1,0 +1,86 @@
+name: HomeHub
+options:
+  bundleIdPrefix: io.github.mikachu1302
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1" # iPhone only
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+packages:
+  HomeHubCore:
+    path: .
+targets:
+  HomeHub:
+    type: application
+    platform: iOS
+    sources:
+      - path: HomeHub
+        excludes: ["Info.plist"]
+    dependencies:
+      - package: HomeHubCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.mikachu1302.homehub
+        PRODUCT_NAME: HomeHub
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: HomeHub/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "$(HOMEHUB_ALTERNATE_ICONS)"
+        HOMEHUB_ALTERNATE_ICONS: "icon_dracula icon_synthwave icon_catppuccin icon_gruvbox icon_tokyo icon_nord icon_amber icon_matrix icon_pride"
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: HomeHub/Info.plist
+      properties:
+        CFBundleDisplayName: Home Hub
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIRequiresFullScreen: true
+        UIAppFonts: [VT323-Regular.ttf, FiraCode-VF.ttf]
+        NSLocalNetworkUsageDescription: Home Hub talks to your switches, the IR Bridge and the TV on your home network. Nothing leaves your network.
+        NSBonjourServices: [_androidtvremote2._tcp, _shelly._tcp]
+        NSMicrophoneUsageDescription: The microphone is only used while you hold the mic button, to send your voice to the TV's search.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.mikachu1302.homehub.import
+            CFBundleURLSchemes: [homehub]
+        ITSAppUsesNonExemptEncryption: false
+  HomeHubTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [HomeHubTests]
+    dependencies:
+      - target: HomeHub
+      - package: HomeHubCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.mikachu1302.homehub.tests
+        GENERATE_INFOPLIST_FILE: YES
+  HomeHubUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [HomeHubUITests]
+    dependencies:
+      - target: HomeHub
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.mikachu1302.homehub.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  HomeHub:
+    build:
+      targets:
+        HomeHub: all
+    test:
+      targets: [HomeHubTests, HomeHubUITests]
