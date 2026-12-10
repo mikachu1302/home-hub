@@ -219,33 +219,39 @@ contract: `docs/PROTOCOLS.md`, `docs/SHARING.md` and `spec/fixtures/`. Rules for
       with a fixture, so iOS does not copy it by reading the view model
 
 **Step 1 – skeleton and core** (no iPhone needed)
-- [ ] `ios/Package.swift` with `HomeHubCore`, mirroring `core/` file by file; `swift test` runs every file in
-      `spec/fixtures/` on Linux
-- [ ] The tripwire: the Swift version of `ShareTest.everySettingIsClassifiedExactlyOnce`
-- [ ] `tools/port_data_to_swift.py`: palettes, glyphs, output icons, IR key lists and the app catalogue generated
-      from the Kotlin sources, never copied by hand; a test fails when the generated file is out of date
-- [ ] `ios/project.yml` (XcodeGen, iOS 16+), `.github/workflows/ios.yml` on a macOS runner: core tests, app and UI
+- [x] `ios/Package.swift` with `HomeHubCore`, mirroring `core/` file by file; `swift test` runs every file in
+      `spec/fixtures/` on Linux (2026-12-10)
+- [x] The tripwire: `SettingKey.kind` is a switch without a default (an unclassified key does not compile) and
+      `ShareTests` checks the shared sets against Android's
+- [x] `tools/port_data_to_swift.py`: palettes, glyphs, output icons, app logos and the app catalogue generated from the
+      Kotlin sources; `--check` in CI and in the core tests. The IR keys are checked against `ir-keys.json` instead
+- [x] `ios/project.yml` (XcodeGen, iOS 16+), `.github/workflows/ios.yml` on a macOS runner: core tests, app and UI
       tests on an iPhone 13 mini simulator, screenshots of every screen, unsigned IPA
-- [ ] Demo mode (made-up devices, no network) for the screenshots and UI tests
-- [ ] Install the first IPA (an empty app is enough) on the iPhone 13 mini with AltStore and refresh it once: AltStore
-      was never tried with tv-remote, so check it before building on it
+- [x] Demo mode (made-up devices, no network) for the screenshots and UI tests
+- [ ] Install the first IPA on the iPhone 13 mini with AltStore and refresh it once (AltStore was never tried)
 
 **Step 2 – first slice on the iPhone**
-- [ ] The LAN-only HTTP client (same address check, same fixtures), Keychain for credentials, storage
-- [ ] Menu, Switches (rooms, icons, timers, edit mode), Settings with Devices and Look
-- [ ] Import the setup link (QR code and paste): the second phone gets the household without typing anything
+- [x] The LAN-only HTTP client (same address check, same fixtures; HTTP/1.1 over Network.framework to the checked
+      address), Keychain for credentials, storage through `SettingKey`
+- [x] Menu, Switches (rooms, icons, timers, edit mode), Settings with Devices and Look
+- [x] Import the setup link (Camera app via `homehub://`, and "Paste link")
 - [ ] Install on the iPhone 13 mini and switch a real output
 
 **Step 3 – IR and TV**
-- [ ] IR Bridge client (digest login), the Amplifier, TV (IR) and HDMI Switch pages
-- [ ] The Android TV page: copy `TVRemoteCore` and `Platform/` from tv-remote's `ios/` (as `tv/` came over on Android)
-- [ ] Find devices by probing the /24; Wake-on-LAN also to the TV's own address (no multicast entitlement)
+- [x] IR Bridge client (digest login, tested against a fake bridge), the Amplifier, TV (IR) and HDMI Switch pages
+- [x] The Android TV page: tv-remote's Swift core and `Platform/` copied, with Home Hub's changes (LAN check on every
+      socket, connected only while a remote page shows, actions, shared settings)
+- [x] Find devices by probing the /24; Wake-on-LAN also to the TV's own address (no multicast entitlement)
 
 **Step 4 – the rest**
-- [ ] Custom pages, blocks, actions, menu Edit
-- [ ] Share from the iPhone (show the QR code), "Include passwords"
-- [ ] App icon per palette (the user picks it: iOS shows an alert on every change)
-- [ ] `docs/iPhone-Installation.md`, adapted from tv-remote's
+- [x] Custom pages, blocks, sections, actions, menu Edit
+- [x] Share from the iPhone (QR code, "Copy link"), "Include passwords"
+- [x] App icon per palette (the user picks it in Settings > Look: iOS shows an alert on every change)
+- [x] `docs/iPhone-Installation.md`, adapted from tv-remote's
+
+**Still to check on the real iPhone** (CI only proves the simulator with made-up devices): the local-network prompt,
+switching a real output, the IR Bridge login, pairing the stick and its keys, the TV's volume, Wake-on-LAN, the
+voice search, importing the Android phone's QR code with the Camera app, the app icon change, keep-awake and theater.
 
 #### Releases and installing
 

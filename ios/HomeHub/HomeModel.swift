@@ -394,12 +394,6 @@ final class HomeModel: ObservableObject {
         }
     }
 
-    /// Forgets a device and its outputs on this phone (it is still on the network: "Find devices" brings it back).
-    func forgetDevice(_ id: String) {
-        devices = devices.filter { $0.id != id }
-        if !demo { store.devices = devices }
-    }
-
     // MARK: sharing the setup (docs/SHARING.md)
 
     /// The link for the QR code with the parts the sender ticked; nil when nothing is ticked.

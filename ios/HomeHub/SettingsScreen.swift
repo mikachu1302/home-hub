@@ -238,7 +238,6 @@ struct SettingsScreen: View {
 private struct DevicesPage: View {
     @EnvironmentObject private var vm: HomeModel
     @Environment(\.term) private var term
-    @State private var forgetting: SavedDevice?
 
     var body: some View {
         TButton(action: vm.discover) { Text(vm.discovering ? "Searching…" : "Find devices").frame(maxWidth: .infinity, minHeight: 44) }
@@ -250,24 +249,12 @@ private struct DevicesPage: View {
             SectionCard {
                 ForEach(Array(vm.devices.enumerated()), id: \.element.id) { i, d in
                     if i > 0 { Rectangle().fill(term.border.opacity(0.5)).frame(height: 1) }
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            TText("\(d.app) · \(d.channels) output\(d.channels > 1 ? "s" : "")", bold: true)
-                            TText(d.address + " · " + (0..<d.channels).map { d.nameOf($0) }.joined(separator: " · "), size: 12, color: term.dim)
-                        }
-                        Spacer(minLength: 0)
-                        TButton(kind: .text, action: { forgetting = d }) { Text("Forget") }
+                    VStack(alignment: .leading, spacing: 2) {
+                        TText("\(d.app) · \(d.channels) output\(d.channels > 1 ? "s" : "")", bold: true)
+                        TText(d.address + " · " + (0..<d.channels).map { d.nameOf($0) }.joined(separator: " · "), size: 12, color: term.dim)
                     }
                     .padding(.vertical, 10)
                 }
-            }
-        }
-        if let d = forgetting {
-            Dialog(title: "Forget \(d.app)?") {
-                TText("Its names, rooms and icons on this phone go too. \"Find devices\" finds it again.", color: term.dim)
-            } buttons: {
-                TButton(kind: .text, action: { forgetting = nil }) { Text("Cancel") }
-                TButton(kind: .text, action: { vm.forgetDevice(d.id); forgetting = nil }) { Text("Forget").foregroundColor(term.warn) }
             }
         }
     }
