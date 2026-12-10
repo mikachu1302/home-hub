@@ -46,29 +46,18 @@ actor IrBridgeClient {
     private let http: LanHttp
     private var challenge: (host: String, challenge: DigestChallenge)?
     private var count = 0
-    private var queue: Task<Void, Never> = Task {}
+    private nonisolated let queue = SerialQueue()
 
     init(http: LanHttp = LanHttp()) { self.http = http }
 
     /// Sends [key]'s IR code.
-    func press(_ host: String, _ login: BridgeLogin?, _ key: IrKey) async throws {
-        try await serial { try await self.call(host, login, "POST", irPressPath(key), key) }
+    nonisolated func press(_ host: String, _ login: BridgeLogin?, _ key: IrKey) async throws {
+        try await queue.enqueue { try await self.call(host, login, "POST", irPressPath(key), key) }.value
     }
 
     /// Checks address, login and that [key] exists, without sending anything.
-    func check(_ host: String, _ login: BridgeLogin?, _ key: IrKey) async throws {
-        try await serial { try await self.call(host, login, "GET", irButtonPath(key), key) }
-    }
-
-    /// Runs [work] after every request queued before it (an actor alone does not keep the order across awaits).
-    private func serial(_ work: @escaping () async throws -> Void) async throws {
-        let previous = queue
-        let mine = Task { () async throws -> Void in
-            await previous.value
-            try await work()
-        }
-        queue = Task { _ = try? await mine.value }
-        try await mine.value
+    nonisolated func check(_ host: String, _ login: BridgeLogin?, _ key: IrKey) async throws {
+        try await queue.enqueue { try await self.call(host, login, "GET", irButtonPath(key), key) }.value
     }
 
     private func call(_ host: String, _ login: BridgeLogin?, _ method: String, _ path: String, _ key: IrKey) async throws {
@@ -109,19 +98,9 @@ actor IrBridgeClient {
 func findShellys() async -> [SavedDevice] {
     guard let network = LocalNetwork.current() else { return [] }
     let client = ShellyClient(http: LanHttp(timeout: 1.5))
-    let hosts = network.neighbours()
-    var found = [SavedDevice]()
-    for start in stride(from: 0, to: hosts.count, by: 48) {
-        await withTaskGroup(of: SavedDevice?.self) { group in
-            for address in hosts[start..<min(start + 48, hosts.count)] {
-                group.addTask {
-                    guard let info = try? await client.identify(address), let channels = try? await client.switches(address).count,
-                          channels > 0 else { return nil }
-                    return SavedDevice(id: info.id, address: address, app: info.app, gen: info.gen, channels: channels)
-                }
-            }
-            for await d in group { if let d { found.append(d) } }
-        }
+    return await network.sweep { address in
+        guard let info = try? await client.identify(address), let channels = try? await client.switches(address).count,
+              channels > 0 else { return nil }
+        return SavedDevice(id: info.id, address: address, app: info.app, gen: info.gen, channels: channels)
     }
-    return found
 }

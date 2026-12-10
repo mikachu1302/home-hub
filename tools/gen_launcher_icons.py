@@ -93,19 +93,26 @@ def camel(icon_id):
     return "".join(part.capitalize() for part in icon_id.split("_"))
 
 
-def main():
-    palettes = [
-        dict(zip(("id", "name", "bg", "surface", "border", "text", "dim", "primary", "action", "soft", "warn"), m))
-        for m in PALETTE.findall(THEME.read_text())
-    ]
-    assert palettes, "no palettes found in Theme.kt"
-    # Flag colours ("stripes = listOf(c(0x…), …)") of the palettes that have them, by palette id.
+def palettes():
+    """Every palette in Theme.kt, in the order they are defined: id, name, the colours (hex without "#") and the flag
+    colours ("#rrggbb", or None). Also used by gen_ios_icons.py and port_data_to_swift.py."""
     text = THEME.read_text()
-    for p in palettes:
+    found = [
+        dict(zip(("id", "name", "bg", "surface", "border", "text", "dim", "primary", "action", "soft", "warn"), m))
+        for m in PALETTE.findall(text)
+    ]
+    assert found and len(found) == text.count(" = Palette("), "a palette in Theme.kt does not have the expected shape"
+    # Flag colours ("stripes = listOf(c(0x…), …)") of the palettes that have them.
+    for p in found:
         block = text[text.index(f'Palette(\n        "{p["id"]}"') :]
         block = block[: block.index("\n    )")]
         line = next((l for l in block.splitlines() if "stripes = listOf(" in l), None)
         p["stripes"] = ["#" + h for h in re.findall(r"c\(0x(\w+)\)", line)] if line else None
+    return found
+
+
+def main():
+    palettes = globals()["palettes"]()
     (RES / "drawable").mkdir(parents=True, exist_ok=True)
     (RES / "mipmap-anydpi").mkdir(parents=True, exist_ok=True)
 

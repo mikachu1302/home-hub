@@ -29,13 +29,10 @@ struct ScreenHeader: View {
     let onBack: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 14) {
-                BackButton(action: onBack)
-                Text(title).font(term.font(24, bold: true)).foregroundColor(term.text).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-            }
-            FlagLine()
+        HStack(spacing: 14) {
+            BackButton(action: onBack)
+            Text(title).font(term.font(24, bold: true)).foregroundColor(term.text).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
         }
     }
 }
@@ -52,7 +49,7 @@ struct SettingsSection: View {
             Rectangle().fill(term.border.opacity(0.5)).frame(height: 1).padding(.top, 16).padding(.bottom, 4)
             HStack(spacing: 0) {
                 Text(title).font(term.font(13, bold: true)).foregroundColor(term.primary).accessibilityAddTraits(.isHeader)
-                if info != nil { InfoButton(open: open) { open.toggle() } }
+                if info != nil { InfoButton(subject: title, open: open) { open.toggle() } }
                 Spacer(minLength: 0)
             }
             .frame(height: 32)
@@ -65,6 +62,8 @@ struct SettingsSection: View {
 /// A small "i" that unfolds an explanation: keeps the lists short, the detail one tap away.
 struct InfoButton: View {
     @Environment(\.term) private var term
+    /// What the details are about, for VoiceOver.
+    let subject: String
     let open: Bool
     let action: () -> Void
 
@@ -74,7 +73,7 @@ struct InfoButton: View {
         }
         .buttonStyle(.plain)
         .frame(width: 40, height: 32)
-        .accessibilityLabel(open ? "Hide details" : "Show details")
+        .accessibilityLabel((open ? "Hide details: " : "Show details: ") + subject)
     }
 }
 
@@ -139,7 +138,7 @@ struct SwitchRow: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Text(title).font(term.font(16, bold: true)).foregroundColor(term.text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                InfoButton(open: open) { open.toggle() }
+                InfoButton(subject: title, open: open) { open.toggle() }
                 Spacer(minLength: 8)
                 Toggle("", isOn: Binding(get: { isOn }, set: onChange))
                     .labelsHidden().tint(term.primary)
@@ -161,9 +160,9 @@ private struct CheckResult: View {
 
 // MARK: - Settings
 
-/// The pages under Settings; nil is the overview.
-private enum SettingsPage: String, CaseIterable {
-    case devices = "Devices", bridge = "IR Bridge", remote = "Remote", tv = "TV", androidTv = "Android TV", apps = "App shortcuts",
+/// The pages under Settings (their titles); nil is the overview.
+enum SettingsPage: String, CaseIterable {
+    case devices = "Devices", bridge = "IR Bridge", remote = "Remote", tv = "TV", androidTv = "Android TV", apps = "App Shortcuts",
          look = "Look", share = "Share"
 
     var parent: SettingsPage? { self == .apps ? .androidTv : nil }
@@ -202,19 +201,21 @@ struct SettingsScreen: View {
                 case .remote: RemoteSettingsPage()
                 case .tv: TvSettingsPage()
                 case .androidTv: AndroidTvSettingsPage(onApps: { page = .apps }, onAddTv: { tvVm.beginAddTv(); vm.open(.tv) })
-                case .apps: AppShortcutsList()
+                case .apps: AppShortcutsScreen()
                 case .look: LookPage()
                 case .share: SharePage(onShow: { sharing = true })
                 }
             }
             .padding(.init(top: Dimens.topPadding, leading: 20, bottom: 32, trailing: 20))
         }
-        .environment(\.backAction, goBack)
+        // Back goes from a page to the overview (or where it was opened from), from the overview to the menu.
+        .backHandler(enabled: page != nil) { goBack() }
+        .backHandler(enabled: sharing) { sharing = false }
         .onAppear {
             guard !started else { return }
             started = true
             if let entry = vm.settingsEntry {
-                direct = SettingsPage(rawValue: entry.page)
+                direct = entry.page
                 returnTo = entry.from
                 page = direct
                 vm.settingsEntry = nil
@@ -544,7 +545,6 @@ private struct TvSettingsPage: View {
 
 private struct MacField: View {
     @EnvironmentObject private var vm: RemoteViewModel
-    @Environment(\.term) private var term
     @State private var text: String
 
     init(initial: String) { _text = State(initialValue: initial) }
@@ -552,18 +552,10 @@ private struct MacField: View {
     private var valid: Bool { text.trimmingCharacters(in: .whitespaces).isEmpty || Wol.parseMac(text) != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("TV MAC address (Wake-on-LAN)").font(term.font(12)).foregroundColor(term.dim)
-            TextField("AA:BB:CC:DD:EE:FF", text: $text)
-                .font(term.font(16)).foregroundColor(term.text).tint(term.primary)
-                .textInputAutocapitalization(.characters).autocorrectionDisabled(true)
-                .padding(.horizontal, 12).frame(height: 44)
-                .overlay(term.controlShape.strokeBorder(valid ? term.border : term.warn, lineWidth: 1))
-                .onChange(of: text) { value in if valid { vm.setWakeAddress(value) } }
-                .accessibilityLabel("TV MAC address (Wake-on-LAN)")
-            if !valid { Text("Six pairs of hex digits, like AA:BB:CC:DD:EE:FF").font(term.font(12)).foregroundColor(term.warn) }
-        }
-        .padding(.vertical, 8)
+        TField(label: "TV MAC address (Wake-on-LAN)", text: $text, placeholder: "AA:BB:CC:DD:EE:FF", capitalization: .characters,
+               error: valid ? nil : "Six pairs of hex digits, like AA:BB:CC:DD:EE:FF")
+            .onChange(of: text) { value in if valid { vm.setWakeAddress(value) } }
+            .padding(.vertical, 8)
     }
 }
 
@@ -644,9 +636,4 @@ private struct AndroidTvSettingsPage: View {
         NavRow(title: "App shortcuts", subtitle: "\(vm.apps.count) apps", action: onApps)
     }
 }
-
-/// tv-remote's app shortcuts screen without its own header (Settings draws it).
-private struct AppShortcutsList: View {
-    @Environment(\.backAction) private var back
-    var body: some View { AppShortcutsScreen(onBack: { back?() }, embedded: true) }
 }

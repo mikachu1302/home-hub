@@ -1,0 +1,36 @@
+{
+  "description": "Every stored setting key and its class (docs/SHARING.md): household (always in a setup link), preference (in the link, taken over on request), state (never shared). Android's SettingKeys and iOS's SettingKey must match these lists exactly; `iosOnlyState` are state keys only the iPhone app has. Change this file together with Household/Preferences, SetupShare and docs/SHARING.md.",
+  "household": [
+    "devices",
+    "output_order",
+    "room_order",
+    "ir_bridge",
+    "tv/audioTv"
+  ],
+  "preference": [
+    "switch_view",
+    "menu_order",
+    "menu_names",
+    "style",
+    "palette",
+    "scanlines",
+    "pages",
+    "switch_layout",
+    "tv/apps",
+    "tv/haptics",
+    "tv/smoothPress",
+    "tv/keepAwake",
+    "tv/theater",
+    "tv/tvVolume"
+  ],
+  "state": [
+    "last_section",
+    "back_hint_shown",
+    "last_page",
+    "tv/tvs",
+    "tv/activeTv"
+  ],
+  "iosOnlyState": [
+    "app_icon"
+  ]
+}

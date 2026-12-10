@@ -16,28 +16,12 @@ enum Haptics {
     static func tap() { generator.impactOccurred() }
 }
 
-/// How long a touch on a swipeable page waits to see whether it becomes a swipe.
-private let swipeWindowNanos: UInt64 = 100_000_000
-
-/// What one touch on a button is doing: its timers and whether the key went down yet.
-private final class PressSession {
-    var downFired = false
-    var smooth = false
-    var finished = false
-    var window: Task<Void, Never>?
-    var ticker: Task<Void, Never>?
-}
-
-/// One remote button, drawn for the current style. Fires on press (not release) so it feels immediate. With
-/// `repeats`, holding it keeps the key going: "smooth press" holds the key down on the TV like a physical remote,
-/// otherwise a key press is repeated. A nil `keyCode` makes it a plain button (`onClick` on release, `onDown`/`onUp`
-/// for hold actions). `active` marks a toggled-on state in `activeColor`; `strong` keeps the glowing border;
-/// `ghost` draws no background or border (arrows inside the glass dial). `content` gets the colour to draw in.
+/// One key of the TV remote: tv-remote's `RemoteButton`, drawn and touched like every other key (`KeyButton`). Fires on
+/// press (not release) so it feels immediate. With `repeats`, holding it keeps the key going: "smooth press" holds the
+/// key down on the TV like a physical remote, otherwise a key press is repeated. A nil `keyCode` makes it a plain button
+/// (`onClick` on release, `onDown`/`onUp` for hold actions such as the mic).
 struct RemoteButton<Content: View>: View {
     @EnvironmentObject private var vm: RemoteViewModel
-    @EnvironmentObject private var pageDrag: PageDragState
-    @Environment(\.term) private var term
-    @Environment(\.swipeable) private var swipeable
 
     let description: String
     var keyCode: Int?
@@ -55,13 +39,6 @@ struct RemoteButton<Content: View>: View {
     var onUp: (() -> Void)?
     @ViewBuilder var content: (Color) -> Content
 
-    @State private var pressed = false
-    @State private var session: PressSession?
-    /// The current touch moved like a swipe: ignore the rest of it. Cleared when the finger lifts and, as a second guard, at
-    /// the first event of the next touch (which always starts with zero movement), so a missed lift cannot swallow a tap.
-    @State private var ignoreTouch = false
-    @GestureState private var isDown = false
-
     init(
         _ description: String, key keyCode: Int? = nil, width: CGFloat? = nil, height: CGFloat? = nil,
         repeats: Bool = false, look: Look = .normal, active: Bool = false, activeColor: Color? = nil,
@@ -75,153 +52,32 @@ struct RemoteButton<Content: View>: View {
         self.onClick = onClick; self.onDown = onDown; self.onUp = onUp; self.content = content
     }
 
-    private var keyShape: KeyShape { shape ?? term.controlShape }
-    private var accent: Color { look == .action ? term.action : term.primary }
-    private var glowColor: Color? { active ? (activeColor ?? accent) : (strong ? accent : nil) }
-
-    private var contentColor: Color {
-        if active { return activeColor ?? accent }
-        switch look {
-        case .primary: return term.primary
-        case .action: return term.action
-        case .normal: return term.crt ? term.text : term.dim
-        }
-    }
-
-    private var fill: Color {
-        if ghost { return .clear }
-        if pressed { return accent.opacity(0.30).overBackground(term.surface) }
-        if strong && !term.crt { return term.bg }
-        return term.surface
-    }
-
     var body: some View {
-        ZStack { content(contentColor) }
-            .frame(minWidth: width, maxWidth: width ?? .infinity, minHeight: height, maxHeight: height ?? .infinity)
-            .background(keyShape.fill(fill))
-            .overlay(borderView)
-            .background(glowBackground)
-            .contentShape(keyShape)
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .updating($isDown) { _, state, _ in state = true }
-                    .onChanged { value in
-                        if value.translation == .zero { ignoreTouch = false }
-                        if ignoreTouch { return }
-                        if session == nil { begin() }
-                        // A touch that travels this far before the key went down is a swipe, not a press.
-                        if let s = session, !s.downFired, swipeable, hypot(value.translation.width, value.translation.height) > 10 {
-                            ignoreTouch = true
-                            end(completed: false)
-                        }
-                    }
-                    .onEnded { _ in
-                        if !ignoreTouch { end(completed: true) }
-                    }
-            )
-            .onChange(of: isDown) { down in
-                if down { return }
-                ignoreTouch = false
-                // Without an `onEnded` the touch was taken over (a swipe, the system): release without clicking.
-                DispatchQueue.main.async { if session != nil { end(completed: false) } }
-            }
-            .onChange(of: pageDrag.dragging) { dragging in
-                if dragging, let s = session, !s.downFired {
-                    ignoreTouch = true
-                    end(completed: false)
+        let smooth = repeats && vm.settings.smoothPress
+        let holds = keyCode != nil || onDown != nil || onUp != nil
+        KeyButton(
+            description: description, width: width, height: height, repeats: repeats && !smooth, look: look, active: active,
+            activeColor: activeColor, strong: strong, ghost: ghost, shape: shape,
+            onPress: holds ? { repeated in
+                if repeated {
+                    if let keyCode { vm.press(keyCode) }
+                } else {
+                    onDown?()
+                    if let keyCode { vm.press(keyCode, smooth ? .startLong : .short) }
                 }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(description)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier("key-" + description)
-            .accessibilityAction(.default) { tapForAccessibility() }
-    }
-
-    @ViewBuilder private var borderView: some View {
-        if ghost {
-            EmptyView()
-        } else if let glow = glowColor {
-            keyShape.strokeBorder(glow, lineWidth: 2)
-        } else {
-            keyShape.strokeBorder(term.paneBorder, lineWidth: term.borderWidth)
-        }
-    }
-
-    @ViewBuilder private var glowBackground: some View {
-        if let glow = glowColor, !ghost {
-            ZStack {
-                keyShape.stroke(glow.opacity(0.05), lineWidth: 18)
-                keyShape.stroke(glow.opacity(0.08), lineWidth: 12)
-                keyShape.stroke(glow.opacity(0.16), lineWidth: 7)
-            }
-        }
-    }
-
-    // MARK: the touch
-
-    private func begin() {
-        let s = PressSession()
-        session = s
-        pressed = true
-        if swipeable {
-            // The touch may be a swipe (next page, or the system home gesture): wait briefly. If the pager or the
-            // system takes the touch over, nothing is sent; a quick tap is sent as one short press.
-            s.window = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: swipeWindowNanos)
-                if Task.isCancelled || s.finished { return }
-                fireDown(s)
-            }
-        } else {
-            fireDown(s)
-        }
-    }
-
-    private func fireDown(_ s: PressSession) {
-        if vm.settings.haptics { Haptics.tap() }
-        onDown?()
-        s.downFired = true
-        guard let code = keyCode else { return }
-        s.smooth = repeats && vm.settings.smoothPress
-        vm.press(code, s.smooth ? .startLong : .short)
-        if repeats && !s.smooth {
-            s.ticker = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 400_000_000)
-                while !Task.isCancelled {
-                    vm.press(code)
-                    try? await Task.sleep(nanoseconds: 150_000_000)
-                }
-            }
-        }
-    }
-
-    private func end(completed: Bool) {
-        guard let s = session, !s.finished else { return }
-        s.finished = true
-        s.window?.cancel()
-        s.ticker?.cancel()
-        if s.downFired {
-            // Also runs when the button leaves the screen mid-press: never leave a key held down.
-            if s.smooth, let code = keyCode { vm.press(code, .endLong) }
-            onUp?()
-            if completed { onClick?() }
-        } else if completed {
-            // A tap inside the swipe window: one short press.
-            if vm.settings.haptics { Haptics.tap() }
-            onDown?()
-            if let code = keyCode { vm.press(code) }
-            onClick?()
-            onUp?()
-        }
-        session = nil
-        pressed = false
-    }
-
-    private func tapForAccessibility() {
-        onDown?()
-        if let code = keyCode { vm.press(code) }
-        onClick?()
-        onUp?()
+            } : nil,
+            onRelease: holds ? {
+                if smooth, let keyCode { vm.press(keyCode, .endLong) }
+                onUp?()
+            } : nil,
+            onTap: holds ? {
+                onDown?()
+                if let keyCode { vm.press(keyCode) }
+                onUp?()
+            } : nil,
+            onClick: onClick,
+            content: content
+        )
     }
 }
 

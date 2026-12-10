@@ -53,15 +53,5 @@ func discoverAudioTvs() async -> [AudioTv] {
         return AudioTv(name: parsed.name, host: host, port: Upnp.vidaaPort, control: parsed.control)
     }
 
-    let hosts = network.neighbours()
-    var found = [AudioTv]()
-    // 48 at a time: enough to sweep a /24 in a few seconds without flooding the Wi-Fi.
-    for start in stride(from: 0, to: hosts.count, by: 48) {
-        let batch = hosts[start..<min(start + 48, hosts.count)]
-        await withTaskGroup(of: AudioTv?.self) { group in
-            for host in batch { group.addTask { await describe(host) } }
-            for await tv in group { if let tv { found.append(tv) } }
-        }
-    }
-    return found.sorted { $0.host < $1.host }
+    return await network.sweep(describe).sorted { $0.host < $1.host }
 }

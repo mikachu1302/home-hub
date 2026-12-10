@@ -27,19 +27,27 @@ struct TvSection: View {
             }
         }
         .modifier(ConnectWhileVisible())
+        // Back cancels pairing, then adding a TV, before it leaves the page (Android: its BackHandlers).
+        .backHandler(enabled: vm.addingTv && vm.pairing == .none) { vm.cancelAddTv() }
+        .backHandler(enabled: vm.pairing != .none) { vm.cancelPairing() }
     }
 }
 
-/// Connected while this page is shown and the app is in front; closed when the page or the app goes away.
+/// Connected while this page is shown, `enabled` and the app is in front; closed when any of them ends.
 struct ConnectWhileVisible: ViewModifier {
     @EnvironmentObject private var vm: RemoteViewModel
     @Environment(\.scenePhase) private var phase
+    var enabled = true
 
     func body(content: Content) -> some View {
         content
-            .onAppear { if phase == .active { vm.onForeground() } }
-            .onDisappear { vm.onBackground() }
+            .onAppear { if enabled && phase == .active { vm.onForeground() } }
+            .onDisappear { if enabled { vm.onBackground() } }
+            .onChange(of: enabled) { on in
+                if on && phase == .active { vm.onForeground() } else if !on { vm.onBackground() }
+            }
             .onChange(of: phase) { p in
+                guard enabled else { return }
                 if p == .active { vm.onForeground() } else if p == .background { vm.onBackground() }
             }
     }

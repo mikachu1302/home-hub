@@ -33,9 +33,11 @@ android {
 
     testOptions {
         unitTests.all {
-            // Shared fixtures (spec/fixtures), also used by the iOS core later.
+            // Shared fixtures (spec/fixtures), also run by the iOS core (ios/Tests). FixtureTest also reads the IR Bridge
+            // firmware (its button names), so a change there reruns the tests too.
             it.systemProperty("fixtures", rootProject.file("../spec/fixtures").absolutePath)
             it.inputs.dir(rootProject.file("../spec/fixtures"))
+            it.inputs.file(rootProject.file("../esphome/atom-lite-ir.yaml"))
         }
     }
 }

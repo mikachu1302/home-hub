@@ -6,7 +6,7 @@ a lowercase "h" in CRT pixels in the palette's "alive" colour, a cursor block in
     ios/HomeHub/Assets.xcassets/icon_<palette>.appiconset     one alternate icon per other palette
     ios/HomeHub/Assets.xcassets/preview_<palette>.imageset    the small previews Settings > App icon shows
     ios/HomeHub/Assets.xcassets/LaunchBackground.colorset     the launch screen's colour (neon's background)
-    ios/alternate-icons.txt + ios/project.yml                 the alternate icon names
+    ios/project.yml                                           the alternate icon names
 
 iOS shows its own alert on every icon change, so the user picks the icon; it does not follow the palette (AGENTS.md).
 Needs Pillow. Run from anywhere after changing a palette: python3 tools/gen_ios_icons.py"""
@@ -55,27 +55,21 @@ def draw(p, size):
     for rect, color in colored:
         pad = 1.2 * scale
         g.rectangle([rect[0] - pad, rect[1] - pad, rect[2] + pad, rect[3] + pad], fill=color + (90,))
-    img.paste(glow.filter(ImageFilter.GaussianBlur(2.5 * scale)), (0, 0), glow.filter(ImageFilter.GaussianBlur(2.5 * scale)))
+    blurred = glow.filter(ImageFilter.GaussianBlur(2.5 * scale))
+    img.paste(blurred, (0, 0), blurred)
     d = ImageDraw.Draw(img)
     for rect, color in colored:
         d.rectangle(rect, fill=color)
     return img
 
 
-def iconset(folder, filename):
+def iconset(filename):
     return {"images": [{"filename": filename, "idiom": "universal", "platform": "ios", "size": "1024x1024"}],
             "info": {"author": "xcode", "version": 1}}
 
 
 def main():
-    text = android.THEME.read_text()
-    palettes = [dict(zip(("id", "name", "bg", "surface", "border", "text", "dim", "primary", "action", "soft", "warn"), m))
-                for m in android.PALETTE.findall(text)]
-    for p in palettes:
-        block = text[text.index(f'Palette(\n        "{p["id"]}"'):]
-        block = block[: block.index("\n    )")]
-        line = next((ln for ln in block.splitlines() if "stripes = listOf(" in ln), None)
-        p["stripes"] = ["#" + h for h in re.findall(r"c\(0x(\w+)\)", line)] if line else None
+    palettes = android.palettes()
 
     for f in ASSETS.glob("icon_*.appiconset"):
         shutil.rmtree(f)
@@ -90,7 +84,7 @@ def main():
         folder = ASSETS / f"{name}.appiconset"
         folder.mkdir(parents=True, exist_ok=True)
         draw(p, 1024).save(folder / f"{name}.png")
-        (folder / "Contents.json").write_text(json.dumps(iconset(folder, f"{name}.png"), indent=2) + "\n")
+        (folder / "Contents.json").write_text(json.dumps(iconset(f"{name}.png"), indent=2) + "\n")
         if name != "AppIcon":
             alternates.append(name)
         preview = ASSETS / f"preview_{p['id']}.imageset"
@@ -108,10 +102,9 @@ def main():
                     "idiom": "universal"}],
         "info": {"author": "xcode", "version": 1}}, indent=2) + "\n")
 
-    (ROOT / "ios/alternate-icons.txt").write_text(" ".join(alternates) + "\n")
     project = ROOT / "ios/project.yml"
-    yml = project.read_text()
-    yml = re.sub(r'HOMEHUB_ALTERNATE_ICONS: ".*"', f'HOMEHUB_ALTERNATE_ICONS: "{" ".join(alternates)}"', yml)
+    yml, replaced = re.subn(r'HOMEHUB_ALTERNATE_ICONS: ".*"', f'HOMEHUB_ALTERNATE_ICONS: "{" ".join(alternates)}"', project.read_text())
+    assert replaced == 1, "ios/project.yml has no HOMEHUB_ALTERNATE_ICONS line to update"
     project.write_text(yml)
     print(f"{len(palettes)} icons, {len(alternates)} alternates")
 

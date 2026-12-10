@@ -47,10 +47,11 @@ public enum Digest {
 
     /// The full `Authorization` header value; [count] is the request number under this nonce (starts at 1).
     public static func authorization(_ c: DigestChallenge, user: String, password: String, method: String, uri: String, count: Int, cnonce: String) -> String {
-        let nc = c.qop == nil ? nil : String(format: "%08x", count)
+        let hexCount = String(count, radix: 16)
+        let nc = c.qop == nil ? nil : String(repeating: "0", count: max(0, 8 - hexCount.count)) + hexCount
         let cn = c.qop == nil ? nil : cnonce
         var parts = ["username=\(quote(user))", "realm=\(quote(c.realm))", "nonce=\(quote(c.nonce))", "uri=\(quote(uri))", "algorithm=\(c.algorithm)"]
-        if let qop = c.qop { parts += ["qop=\(qop)", "nc=\(nc!)", "cnonce=\(quote(cnonce))"] }
+        if let qop = c.qop, let nc { parts += ["qop=\(qop)", "nc=\(nc)", "cnonce=\(quote(cnonce))"] }
         parts.append("response=\(quote(response(c, user: user, password: password, method: method, uri: uri, nc: nc, cnonce: cn)))")
         if let o = c.opaque { parts.append("opaque=\(quote(o))") }
         return "Digest " + parts.joined(separator: ", ")

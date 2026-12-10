@@ -252,6 +252,7 @@ object SetupShare {
         inf.setInput(input + 0)
         val out = ByteArrayOutputStream()
         val buf = ByteArray(1024)
+        var finished = false
         try {
             while (!inf.finished()) {
                 val n = inf.inflate(buf)
@@ -259,11 +260,14 @@ object SetupShare {
                 out.write(buf, 0, n)
                 if (out.size() > MAX_PAYLOAD) throw ShareException("The setup link is too large.")
             }
+            finished = inf.finished()
         } catch (_: DataFormatException) {
             throw ShareException("The setup link is damaged.")
         } finally {
             inf.end()
         }
+        // Data that stops before its end (a link copied only in part) is damaged, not a different setup.
+        if (!finished) throw ShareException("The setup link is damaged.")
         return out.toByteArray()
     }
 }

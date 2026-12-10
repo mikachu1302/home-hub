@@ -144,9 +144,9 @@ It reads and writes exactly this format: the same link, the same payload, the sa
 Python's zlib rather than either app, so both apps are checked against an independent encoder. Its deflate is Apple's
 zlib on the phone (a fixed-code encoder when the core is tested on Linux); every standard inflater reads both.
 
-- The keys are the same (`SettingKey` in `SettingKeys.swift`, stored in UserDefaults); the `switch` in `SettingKey.kind`
-  has no default, so a new key does not compile until it is classified, and `ShareTests` checks the shared sets match
-  Android's.
+- The keys are the same (`SettingKey` in `SettingKeys.swift`, stored in one JSON file excluded from backups, as
+  Android's backup is off); the `switch` in `SettingKey.kind` has no default, so a new key does not compile until it
+  is classified. Both apps' tests compare their classes with `spec/fixtures/setting-keys.json`.
 - One iPhone-only key, `app_icon` (the icon the user picked: iOS asks before every icon change, so the icon does not
   follow the palette there), is **state**: never shared.
 - The bridge login lives in the Keychain (this device only, no backup).

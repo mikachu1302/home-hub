@@ -120,6 +120,23 @@ final class TlsTests: XCTestCase {
         XCTAssertEqual(message, [1, 2, 3])
         good.close()
 
+        // A connection that is ready stays open past its connect timeout (the timeout only gives up on connecting).
+        let late = try FakeTv { connection, _ in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { connection.send(content: Data(frame([4, 5])), completion: .idempotent) }
+        }
+        try await late.start()
+        defer { late.stop() }
+        let lasting = try TLSConnection(host: "127.0.0.1", port: late.port, pin: nil)
+        try await lasting.connect(timeout: 0.5)
+        var lateBuffer = FrameBuffer()
+        var lateMessage: [UInt8]?
+        while lateMessage == nil {
+            lateBuffer.append(try await lasting.receive())
+            lateMessage = try lateBuffer.next()
+        }
+        XCTAssertEqual(lateMessage, [4, 5])
+        lasting.close()
+
         // Another pin is refused with the pin-mismatch error.
         let bad = try TLSConnection(host: "127.0.0.1", port: tv.port, pin: String(repeating: "0", count: 64))
         do {
@@ -300,10 +317,13 @@ final class Locked<Value> {
     func mutate(_ change: (inout Value) -> Void) { lock.lock(); change(&stored); lock.unlock() }
 }
 
+/// A condition a test waited for never came true: a failure, not a skip (a skip would keep CI green).
+struct TimedOut: Error {}
+
 func waitUntil(timeout: TimeInterval = 10, _ condition: () -> Bool) async throws {
     let end = Date().addingTimeInterval(timeout)
     while !condition() {
-        if Date() > end { throw XCTSkip("timed out waiting") }
+        if Date() > end { throw TimedOut() }
         try await Task.sleep(nanoseconds: 50_000_000)
     }
 }

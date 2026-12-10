@@ -4,11 +4,11 @@ import Compression
 #endif
 
 /// Raw deflate (RFC 1951, no zlib header), the compression of the setup link (docs/SHARING.md). Inflating is pure
-/// Swift, so the core reads links on Linux too. Deflating uses Apple's zlib where it exists (as small as Android's)
-/// and a simple pure-Swift encoder (fixed Huffman codes) elsewhere; both produce standard deflate data.
-public enum Deflate {
-    public struct Failure: Error {}
-    public struct TooLarge: Error {}
+/// Swift, so the core reads links on Linux too. Deflating uses Apple's zlib on the phone; elsewhere (the core's tests on
+/// Linux) it writes stored blocks, which every inflater reads but which do not compress.
+enum Deflate {
+    struct Failure: Error {}
+    struct TooLarge: Error {}
 
     // MARK: inflate
 
@@ -71,7 +71,7 @@ public enum Deflate {
     }
 
     /// Inflates raw deflate data; throws `Failure` for damaged data, `TooLarge` past [limit] bytes.
-    public static func inflate(_ input: [UInt8], limit: Int = 64 * 1024) throws -> [UInt8] {
+    static func inflate(_ input: [UInt8], limit: Int = 64 * 1024) throws -> [UInt8] {
         var r = Reader(data: input)
         var out = [UInt8]()
         var last = 0
@@ -87,6 +87,7 @@ public enum Deflate {
                 guard len == (~nlen & 0xffff), r.pos + 4 + len <= input.count else { throw Failure() }
                 out += input[(r.pos + 4)..<(r.pos + 4 + len)]
                 r.pos += 4 + len
+                if out.count > limit { throw TooLarge() }
             case 1:
                 var lengths = [Int](repeating: 8, count: 288)
                 for i in 144..<256 { lengths[i] = 9 }
@@ -143,11 +144,11 @@ public enum Deflate {
 
     // MARK: deflate
 
-    public static func deflate(_ input: [UInt8]) -> [UInt8] {
+    static func deflate(_ input: [UInt8]) -> [UInt8] {
         #if canImport(Compression)
         if let packed = apple(input) { return packed }
         #endif
-        return fixedHuffman(input)
+        return stored(input)
     }
 
     #if canImport(Compression)
@@ -159,101 +160,36 @@ public enum Deflate {
     }
     #endif
 
-    private struct Writer {
+    /// Uncompressed deflate data: stored blocks of up to 65535 bytes.
+    static func stored(_ input: [UInt8]) -> [UInt8] {
         var out = [UInt8]()
-        var buf = 0
-        var count = 0
-
-        mutating func put(_ value: Int, _ n: Int) {
-            buf |= value << count
-            count += n
-            while count >= 8 {
-                out.append(UInt8(buf & 0xff))
-                buf >>= 8
-                count -= 8
-            }
-        }
-
-        /// A Huffman code goes out most significant bit first.
-        mutating func code(_ value: Int, _ n: Int) {
-            var reversed = 0
-            for i in 0..<n where value & (1 << i) != 0 { reversed |= 1 << (n - 1 - i) }
-            put(reversed, n)
-        }
-
-        mutating func finish() -> [UInt8] {
-            if count > 0 { out.append(UInt8(buf & 0xff)) }
-            return out
-        }
-    }
-
-    private static func literal(_ w: inout Writer, _ v: Int) {
-        switch v {
-        case 0..<144: w.code(0x30 + v, 8)
-        case 144..<256: w.code(0x190 + v - 144, 9)
-        case 256..<280: w.code(v - 256, 7)
-        default: w.code(0xC0 + v - 280, 8)
-        }
-    }
-
-    /// One block with the fixed codes and LZ77 matches (hash chains); standard data every inflater reads.
-    static func fixedHuffman(_ input: [UInt8]) -> [UInt8] {
-        var w = Writer()
-        w.put(1, 1) // last block
-        w.put(1, 2) // fixed codes
-        var heads = [Int: [Int]]()
-        var i = 0
-        let n = input.count
-        func key(_ p: Int) -> Int { Int(input[p]) << 16 | Int(input[p + 1]) << 8 | Int(input[p + 2]) }
-        func remember(_ p: Int) {
-            guard p + 3 <= n else { return }
-            var chain = heads[key(p), default: []]
-            chain.append(p)
-            if chain.count > 64 { chain.removeFirst() }
-            heads[key(p)] = chain
-        }
-        while i < n {
-            var bestLen = 0, bestDist = 0
-            if i + 3 <= n, let chain = heads[key(i)] {
-                for p in chain.reversed() where i - p <= 32768 {
-                    var l = 0
-                    while l < 258, i + l < n, input[p + l] == input[i + l] { l += 1 }
-                    if l > bestLen { bestLen = l; bestDist = i - p }
-                    if l == 258 { break }
-                }
-            }
-            if bestLen >= 3 {
-                let li = lengthBase.lastIndex(where: { $0 <= bestLen })!
-                literal(&w, 257 + li)
-                w.put(bestLen - lengthBase[li], lengthExtra[li])
-                let di = distBase.lastIndex(where: { $0 <= bestDist })!
-                w.code(di, 5)
-                w.put(bestDist - distBase[di], distExtra[di])
-                for k in 0..<bestLen { remember(i + k) }
-                i += bestLen
-            } else {
-                literal(&w, Int(input[i]))
-                remember(i)
-                i += 1
-            }
-        }
-        literal(&w, 256)
-        return w.finish()
+        var start = 0
+        repeat {
+            let len = min(65535, input.count - start)
+            let last: UInt8 = start + len == input.count ? 1 : 0
+            out += [last, UInt8(len & 0xff), UInt8(len >> 8), UInt8(~len & 0xff), UInt8((~len >> 8) & 0xff)]
+            out += input[start..<start + len]
+            start += len
+        } while start < input.count
+        return out
     }
 }
 
-/// base64url without padding, as the setup link carries its data.
-public enum Base64Url {
-    public static func encode(_ bytes: [UInt8]) -> String {
+/// base64url, written without padding as the setup link carries its data; read with or without it (as Java's decoder).
+enum Base64Url {
+    static func encode(_ bytes: [UInt8]) -> String {
         Data(bytes).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
     }
 
-    /// Nil when [text] has characters outside the base64url alphabet (or a length no encoder makes).
-    public static func decode(_ text: String) -> [UInt8]? {
-        guard text.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == "=") }) else { return nil }
-        var s = text.replacingOccurrences(of: "=", with: "").replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        if s.count % 4 == 1 { return nil }
+    /// Nil when [text] has characters outside the base64url alphabet, padding anywhere but at a full end, or a length
+    /// no encoder makes.
+    static func decode(_ text: String) -> [UInt8]? {
+        let data = text.prefix { $0 != "=" }
+        let padding = text.count - data.count
+        guard data.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }), data.count % 4 != 1,
+              padding == 0 || (text.count % 4 == 0 && padding <= 2 && text.hasSuffix(String(repeating: "=", count: padding))) else { return nil }
+        var s = data.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         while s.count % 4 != 0 { s += "=" }
         return Data(base64Encoded: s).map { [UInt8]($0) }
     }

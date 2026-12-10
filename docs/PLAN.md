@@ -202,7 +202,8 @@ only reaches them once the iOS app exists.
 
 Decided with the user on 2026-12-10: full parity (custom pages, editor and actions too); all steps get done, so
 their order is only a working order; Home Hub replaces TV Remote on the iPhone; iOS 16 minimum (the iPhone 13 mini
-runs current iOS); work on `main`, the iOS workflow runs on changes in `ios/` and `spec/`.
+runs current iOS); work on `main`; the iOS workflow runs on changes in `ios/`, `spec/`, the Kotlin core and the Kotlin files the Swift
+data is generated from.
 
 Two native apps in this repo (`android/`, `ios/`), no Kotlin Multiplatform: the Android core works, the UI would be
 written twice either way, and there is no Mac to debug a shared build. What keeps the two apps the same is the
@@ -222,7 +223,7 @@ contract: `docs/PROTOCOLS.md`, `docs/SHARING.md` and `spec/fixtures/`. Rules for
 - [x] `ios/Package.swift` with `HomeHubCore`, mirroring `core/` file by file; `swift test` runs every file in
       `spec/fixtures/` on Linux (2026-12-10)
 - [x] The tripwire: `SettingKey.kind` is a switch without a default (an unclassified key does not compile) and
-      `ShareTests` checks the shared sets against Android's
+      both apps check their classes against `spec/fixtures/setting-keys.json`
 - [x] `tools/port_data_to_swift.py`: palettes, glyphs, output icons, app logos and the app catalogue generated from the
       Kotlin sources; `--check` in CI and in the core tests. The IR keys are checked against `ir-keys.json` instead
 - [x] `ios/project.yml` (XcodeGen, iOS 16+), `.github/workflows/ios.yml` on a macOS runner: core tests, app and UI

@@ -1,13 +1,16 @@
 import SwiftUI
 import HomeHubCore
 
-/// Polls the switches every 5 s while the view is shown (Android's `PollDevices`); `withConfig` reads the timers once.
+/// Polls the switches every 5 s while the view is shown and `enabled` (Android's `PollDevices`); `withConfig` reads the
+/// timers once.
 struct PollDevices: ViewModifier {
     @EnvironmentObject private var vm: HomeModel
+    var enabled = true
     let withConfig: Bool
 
     func body(content: Content) -> some View {
-        content.task {
+        content.task(id: enabled) {
+            guard enabled else { return }
             var first = true
             while !Task.isCancelled {
                 await vm.refresh(withConfig: withConfig && first)
@@ -43,12 +46,7 @@ struct MenuScreen: View {
                 .padding(.init(top: Dimens.topPadding, leading: Dimens.screenPadding, bottom: 32, trailing: Dimens.screenPadding))
             }
             if let id = deleting, let page = vm.pages.first(where: { pageMenuId($0) == id }) {
-                Dialog(title: "Delete \"\(page.title)\"?") {
-                    TText("Devices are not affected.", color: term.dim)
-                } buttons: {
-                    TButton(kind: .text, action: { deleting = nil }) { Text("Cancel") }
-                    TButton(kind: .text, action: { deleting = nil; vm.deletePage(page.id) }) { Text("Delete").foregroundColor(term.warn) }
-                }
+                DeletePageDialog(title: page.title, onDelete: { deleting = nil; vm.deletePage(page.id) }, onCancel: { deleting = nil })
             }
             if let id = renaming {
                 let page = vm.pages.first { pageMenuId($0) == id }
@@ -65,6 +63,7 @@ struct MenuScreen: View {
             }
         }
         .modifier(PollDevices(withConfig: false))
+        .backHandler(enabled: editing) { editing = false }
     }
 
     @ViewBuilder private var editList: some View {
@@ -163,7 +162,7 @@ private struct MenuEntry: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(term.font(term.crt ? 22 : 19, bold: !term.crt)).foregroundColor(term.text).lineLimit(1)
                     Text(term.crt ? line.uppercased() : line).font(term.font(13)).foregroundColor(lineColor).lineLimit(1)
-                        .glowIf(term.crt && lineColor == term.primary, lineColor)
+                        .textGlow(lineColor, on: term.crt && lineColor == term.primary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Glyph(name: "right", color: term.primary, size: 22, strokeWidth: 2.6)

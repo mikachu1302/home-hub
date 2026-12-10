@@ -15,7 +15,7 @@ struct AndroidTvBlock: View {
         case .atvApps:
             AppRow(onAddApp: onAddApp)
         case .atvPad:
-            Group { if term.crt { CrtPad() } else { GlassDial() } }.frame(height: 250)
+            TvDirectionPad().frame(height: 250)
         case .atvKeys:
             VStack(spacing: term.crt ? 6 : 8) {
                 HStack(spacing: 6) {

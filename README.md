@@ -22,7 +22,7 @@ volume, Wake-on-LAN), and lets you build your own pages from blocks. See [docs/P
 | Device | How the app reaches it |
 |---|---|
 | Shelly Plus / Plug (Gen2, Gen3) | plain HTTP JSON-RPC on the LAN, found with mDNS |
-| Onkyo A-9050 (IR only) | HTTP to a small ESP32 IR bridge (M5Stack ATOM Lite + Unit IR running ESPHome), which sends the infrared codes |
+| Onkyo A-9050 (IR only) | HTTP to a small ESP32 IR bridge (M5Stack ATOM Lite running ESPHome, with a Seeed Grove IR Emitter), which sends the infrared codes |
 | Android TV stick (waipu.tv 4K) | Android TV Remote protocol v2 over TLS, paired once (from tv-remote) |
 | Hisense TV | volume over UPnP and power on by Wake-on-LAN (from tv-remote); power, inputs, menu and volume also over the IR bridge |
 | UGREEN HDMI switch | the IR bridge |
@@ -58,7 +58,7 @@ and is not committed.
 
 ## Build (iPhone)
 
-There is no Mac: GitHub Actions builds and tests the iPhone app on a macOS runner (`.github/workflows/ios.yml`) and
+There is no Mac to build on: GitHub Actions builds and tests the iPhone app on a macOS runner (`.github/workflows/ios.yml`) and
 uploads screenshots of every screen and an unsigned IPA. The Swift core also runs on Linux:
 
 ```sh
@@ -70,7 +70,8 @@ Installing on an iPhone (AltStore, free Apple ID): [docs/iPhone-Installation.md]
 
 ## IR Bridge
 
-Parts: an M5Stack ATOM Lite and a Unit IR (both plug together, no soldering). Setup and firmware:
+Parts: an M5Stack ATOM Lite and a Seeed Grove IR Emitter on its Grove port (no soldering; an M5Stack Unit IR on the
+same port captures a remote's codes). Setup and firmware:
 [esphome/README.md](esphome/README.md).
 
 ## Look

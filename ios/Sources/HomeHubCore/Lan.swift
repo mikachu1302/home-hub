@@ -43,7 +43,8 @@ public func parseIpLiteral(_ text: String) -> [UInt8]? {
         if part.isEmpty { return [] }
         var out = [UInt16]()
         for g in part.split(separator: ":", omittingEmptySubsequences: false) {
-            guard !g.isEmpty, g.count <= 4, let v = UInt16(g, radix: 16) else { return nil }
+            // Hex digits only: UInt16(_:radix:) would also take a sign ("+1").
+            guard !g.isEmpty, g.count <= 4, g.allSatisfy({ $0.isASCII && $0.isHexDigit }), let v = UInt16(g, radix: 16) else { return nil }
             out.append(v)
         }
         return out
@@ -65,8 +66,17 @@ private func parseIpv4(_ s: String) -> [UInt8]? {
     guard parts.count == 4 else { return nil }
     var out = [UInt8]()
     for p in parts {
-        guard !p.isEmpty, p.count <= 3, p.allSatisfy(\.isNumber), let v = Int(p), v <= 255 else { return nil }
+        // Decimal ASCII digits only (a leading zero is still decimal, as Java reads it; never octal).
+        guard !p.isEmpty, p.count <= 3, p.allSatisfy({ $0.isASCII && $0.isNumber }), let v = Int(p), v <= 255 else { return nil }
         out.append(UInt8(v))
     }
     return out
+}
+
+/// The address as a literal no resolver can read differently ("10.0.0.1", "fe80:0:0:0:0:0:0:1"): what the app connects
+/// to after checking [address] with `isLanAddress`, never the text the user typed ("010.0.0.1" is octal to some).
+public func ipLiteral(_ address: [UInt8]) -> String {
+    if address.count == 4 { return address.map(String.init).joined(separator: ".") }
+    return stride(from: 0, to: address.count, by: 2).map { String(UInt16(address[$0]) << 8 | UInt16(address[$0 + 1]), radix: 16) }
+        .joined(separator: ":")
 }

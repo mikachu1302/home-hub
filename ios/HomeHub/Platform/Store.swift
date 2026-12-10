@@ -2,21 +2,51 @@ import Foundation
 import Security
 import HomeHubCore
 
-/// Device list and settings in UserDefaults, every key a `SettingKey` (classified household / preference / state,
-/// docs/SHARING.md), in the same formats as the Android app. No secrets here: credentials go to `SecretStore`.
+/// Device list and settings, every key a `SettingKey` (classified household / preference / state, docs/SHARING.md),
+/// in the same formats as the Android app. They live in one JSON file in Application Support that is excluded from
+/// backups, as Android's backup is off: not in UserDefaults, which iCloud and device backups copy. No secrets here:
+/// credentials go to `SecretStore`. Demo mode and tests use a store in memory.
 final class Store {
-    private let defaults: UserDefaults
+    private var values: [String: Any]
+    private let file: URL?
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    /// The app's one store (both view models share it, so neither overwrites the other's keys).
+    static let app: Store = Demo.enabled ? Demo.store() : Store(file: defaultFile)
 
-    func string(_ key: SettingKey) -> String? { defaults.string(forKey: key.rawValue) }
-    func set(_ key: SettingKey, _ value: String?) {
-        if let value { defaults.set(value, forKey: key.rawValue) } else { defaults.removeObject(forKey: key.rawValue) }
+    private static var defaultFile: URL? {
+        try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("settings.json")
     }
-    func bool(_ key: SettingKey, _ fallback: Bool) -> Bool { defaults.object(forKey: key.rawValue) == nil ? fallback : defaults.bool(forKey: key.rawValue) }
-    func set(_ key: SettingKey, _ value: Bool) { defaults.set(value, forKey: key.rawValue) }
-    func int(_ key: SettingKey) -> Int { defaults.integer(forKey: key.rawValue) }
-    func set(_ key: SettingKey, _ value: Int) { defaults.set(value, forKey: key.rawValue) }
+
+    /// [file] nil: in memory only.
+    init(file: URL?) {
+        self.file = file
+        let data = file.flatMap { try? Data(contentsOf: $0) }
+        values = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+    }
+
+    private func save() {
+        guard var file, let data = try? JSONSerialization.data(withJSONObject: values) else { return }
+        try? data.write(to: file, options: .atomic)
+        var noBackup = URLResourceValues()
+        noBackup.isExcludedFromBackup = true
+        try? file.setResourceValues(noBackup)
+    }
+
+    private func put(_ key: SettingKey, _ value: Any?) {
+        values[key.rawValue] = value
+        save()
+    }
+
+    func string(_ key: SettingKey) -> String? { values[key.rawValue] as? String }
+    func set(_ key: SettingKey, _ value: String?) { put(key, value) }
+    func bool(_ key: SettingKey, _ fallback: Bool) -> Bool { values[key.rawValue] as? Bool ?? fallback }
+    func set(_ key: SettingKey, _ value: Bool) { put(key, value) }
+    func int(_ key: SettingKey) -> Int { values[key.rawValue] as? Int ?? 0 }
+    func set(_ key: SettingKey, _ value: Int) { put(key, value) }
+
+    /// Every key stored so far (for the classification test).
+    var keys: [String] { Array(values.keys) }
 
     private func list(_ key: SettingKey) -> [String] { Json.strings(Json.parse(string(key) ?? "[]") as? [Any]) }
     private func setList(_ key: SettingKey, _ value: [String]) { set(key, Json.text(value)) }
@@ -131,18 +161,34 @@ final class Store {
     var activeTv: Int { get { int(.tvActive) } set { set(.tvActive, newValue) } }
 }
 
-/// Credentials (AGENTS.md: never in plain settings): the Keychain, this device only, never in a backup.
+/// Credentials (AGENTS.md: never in plain settings): the Keychain, this device only, never in a backup. In demo mode
+/// a made-up login in memory, so screenshots never touch the Keychain.
 final class SecretStore {
     private let service = "io.github.mikachu1302.homehub.secrets"
     private let bridgeAccount = "ir_bridge_login"
+    private let memory: Bool
+    private var memoryLogin: BridgeLogin?
+
+    static let app = Demo.enabled ? SecretStore(memory: BridgeLogin(user: "demo", password: "demo")) : SecretStore()
+
+    init() { memory = false }
+
+    init(memory login: BridgeLogin?) {
+        memory = true
+        memoryLogin = login
+    }
 
     var bridgeLogin: BridgeLogin? {
         get {
+            if memory { return memoryLogin }
             guard let text = read(bridgeAccount), let o = JsonObject(text: text) else { return nil }
             let login = BridgeLogin(user: o.optString("user"), password: o.optString("password"))
             return login.user.isEmpty ? nil : login
         }
-        set { write(bridgeAccount, newValue.map { Json.text(["user": $0.user, "password": $0.password]) }) }
+        set {
+            if memory { memoryLogin = newValue; return }
+            write(bridgeAccount, newValue.map { Json.text(["user": $0.user, "password": $0.password]) })
+        }
     }
 
     private func query(_ account: String) -> [String: Any] {

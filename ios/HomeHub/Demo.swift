@@ -62,6 +62,21 @@ enum Demo {
                                       preferences: Preferences(switchView: .all, appearance: Appearance(style: .glass, palette: "pride", scanlines: true))))
     }
 
+    /// The demo's settings, in memory: the made-up devices, bridge, TV, stick and page, and the look from the launch
+    /// arguments. The app runs on them like on real ones; nothing is written to the phone.
+    static func store() -> Store {
+        let s = Store(file: nil)
+        s.household = Household(devices: devices, outputOrder: [], roomOrder: ["Living room"], irBridge: "192.0.2.20", tv: audioTv)
+        s.pages = [page]
+        s.appearance = Appearance(style: style ?? .crt, palette: palette ?? "neon", scanlines: true)
+        s.switchView = switchView ?? .rooms
+        s.switchLayout = switchLayout ?? .list
+        s.lastPage = page.id
+        s.backHintShown = true
+        s.pairedTvs = [tv]
+        return s
+    }
+
     static let tv = PairedTv(name: "Living room stick", host: "192.0.2.10", pin: "demo")
     static let audioTv = AudioTv(name: "Living Room TV", host: "192.0.2.20", port: 38400, control: "/ctl/rc", mac: "02:00:00:00:00:01")
 

@@ -3,6 +3,8 @@ import UIKit
 import CoreImage.CIFilterBuiltins
 import HomeHubCore
 
+private let qrContext = CIContext()
+
 /// The QR code for `link` (error correction M, as on Android), or nil when it does not fit into one code.
 func qrImage(_ link: String) -> UIImage? {
     let filter = CIFilter.qrCodeGenerator()
@@ -10,7 +12,7 @@ func qrImage(_ link: String) -> UIImage? {
     filter.correctionLevel = "M"
     guard let output = filter.outputImage else { return nil }
     let scaled = output.transformed(by: CGAffineTransform(scaleX: 12, y: 12))
-    guard let cg = CIContext().createCGImage(scaled, from: scaled.extent) else { return nil }
+    guard let cg = qrContext.createCGImage(scaled, from: scaled.extent) else { return nil }
     return UIImage(cgImage: cg)
 }
 
@@ -24,10 +26,17 @@ struct ShareDialog: View {
     @State private var preferences = true
     /// Off every time the dialog opens; never remembered (docs/SHARING.md).
     @State private var passwords = false
+    /// The link and its code for the ticked parts, made again only when a tick changes.
+    @State private var link: String?
+    @State private var qr: UIImage?
+
+    private func update() {
+        link = vm.shareLink(household: household, preferences: preferences, passwords: passwords)
+        qr = link.flatMap(qrImage)
+    }
 
     var body: some View {
-        let link = vm.shareLink(household: household, preferences: preferences, passwords: passwords)
-        Dialog(title: "Share setup") {
+        Dialog(title: "Share setup", onDismiss: onDismiss) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     CheckRow(label: "Devices, names, rooms, icons, order, TV", checked: $household)
@@ -36,8 +45,8 @@ struct ShareDialog: View {
                         CheckRow(label: "IR Bridge password", checked: $passwords)
                         if passwords { TText("Anyone who sees this code can read the password.", size: 13, color: term.warn) }
                     }
-                    if let link {
-                        if let image = qrImage(link) {
+                    if link != nil {
+                        if let image = qr {
                             Image(uiImage: image).interpolation(.none).resizable().aspectRatio(1, contentMode: .fit)
                                 .padding(12).background(RoundedRectangle(cornerRadius: 8).fill(Color.white))
                                 .accessibilityLabel("QR code with the ticked parts of this phone's setup")
@@ -52,6 +61,10 @@ struct ShareDialog: View {
                 }
             }
             .frame(maxHeight: 520)
+            .onAppear(perform: update)
+            .onChange(of: household) { _ in update() }
+            .onChange(of: preferences) { _ in update() }
+            .onChange(of: passwords) { _ in update() }
         } buttons: {
             TButton(kind: .text, action: {
                 if let link { UIPasteboard.general.string = link; vm.message = "Link copied" }
@@ -73,7 +86,7 @@ struct ImportDialog: View {
 
     var body: some View {
         let shared = setup.household
-        Dialog(title: "Import setup?") {
+        Dialog(title: "Import setup?", onDismiss: onCancel) {
             VStack(alignment: .leading, spacing: 8) {
                 if let shared {
                     let outputs = shared.devices.reduce(0) { $0 + $1.channels }

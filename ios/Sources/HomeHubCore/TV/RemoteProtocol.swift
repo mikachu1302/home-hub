@@ -132,7 +132,7 @@ public struct TvState: Equatable {
     /// Applies one message from the TV to the state. Pure, so it is unit-tested.
     public func applying(_ msg: PbMessage) -> TvState {
         var s = self
-        func nonEmpty(_ text: String?) -> String? { (text?.isEmpty ?? true) ? nil : text }
+        func nonEmpty(_ text: String?) -> String? { (text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) ? nil : text }
         func nonZero(_ n: Int64?) -> Int? { (n == nil || n == 0) ? nil : Int(n!) }
 
         if msg.has(Field.configure) {
@@ -186,13 +186,13 @@ public struct TvState: Equatable {
 
 public enum Outgoing {
     /// Answer to the TV's configure message: the features both sides support, and who we are.
-    public static func configure(active: Int64, appVersion: String, bundleId: String = "io.github.mikachu1302.tvremote") -> [UInt8] {
+    public static func configure(active: Int64, appVersion: String, bundleId: String = "io.github.mikachu1302.homehub") -> [UInt8] {
         var w = PbWriter()
         w.message(Field.configure) { cfg in
             cfg.varint(1, active)
             cfg.message(2) { info in
                 info.string(1, "iOS") // model
-                info.string(2, "TV Remote") // vendor
+                info.string(2, "Home Hub") // vendor
                 info.varint(3, 1)
                 info.string(4, "1")
                 info.string(5, bundleId)

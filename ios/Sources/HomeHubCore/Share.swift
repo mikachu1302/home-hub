@@ -126,8 +126,6 @@ public enum SetupShare {
 
     public static func toJson(_ s: SharedSetup) -> String { Json.text(toJsonObject(s)) }
 
-    private static func trim(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
-
     public static func fromJson(_ text: String) throws -> SharedSetup {
         guard let o = JsonObject(text: text) else { throw ShareError("This is not a Home Hub setup.") }
         let v = o.optInt("v", 0)
@@ -138,7 +136,7 @@ public enum SetupShare {
             devices: DeviceJson.fromJson(o.optArray("devices")),
             outputOrder: Json.strings(o.optArray("outputOrder")),
             roomOrder: Json.strings(o.optArray("roomOrder")),
-            irBridge: trim(o.optString("irBridge")),
+            irBridge: trimmed(o.optString("irBridge")),
             tv: o.optObject("tv").flatMap(volumeTv)
         )
         // Unknown or missing values fall back to the default, so a newer sender's extra preferences do no harm.
@@ -152,7 +150,7 @@ public enum SetupShare {
                 menuOrder: Json.strings(p.optArray("menuOrder")),
                 menuNames: names,
                 appearance: Appearance(style: UiStyle(rawValue: p.optString("style")) ?? d.style,
-                                       palette: trim(palette).isEmpty ? d.palette : palette,
+                                       palette: trimmed(palette).isEmpty ? d.palette : palette,
                                        scanlines: p.optBool("scanlines", d.scanlines)),
                 pages: p.has("pages") ? PagesJson.fromJson(p.optArray("pages")) : nil,
                 switchLayout: SwitchLayout(rawValue: p.optString("switchLayout")) ?? .list,
@@ -166,7 +164,7 @@ public enum SetupShare {
                     a.compactMap { v -> AppLink? in
                         guard let raw = v as? [String: Any] else { return nil }
                         let x = JsonObject(raw)
-                        let name = trim(x.optString("name")), link = trim(x.optString("link"))
+                        let name = trimmed(x.optString("name")), link = trimmed(x.optString("link"))
                         return name.isEmpty || link.isEmpty ? nil : AppLink(name: name, link: link)
                     }
                 }
@@ -187,7 +185,7 @@ public enum SetupShare {
 
     /// Accepts the full link (also with spaces or line breaks around it, as pasted from a messenger).
     public static func fromLink(_ link: String) throws -> SharedSetup {
-        let t = trim(link)
+        let t = trimmed(link)
         guard t.hasPrefix(linkPrefix) else { throw ShareError("This is not a Home Hub setup link.") }
         let data = String(t.dropFirst(linkPrefix.count).prefix { $0 != "&" })
         guard let bytes = Base64Url.decode(data) else { throw ShareError("The setup link is damaged.") }
@@ -207,22 +205,21 @@ public enum SetupShare {
     /// local one; none shared keeps it. The same for the TV for volume.
     public static func merge(_ local: Household, _ shared: Household) -> Household {
         let sharedIds = Set(shared.devices.map(\.id))
-        let devices = (shared.devices + local.devices.filter { !sharedIds.contains($0.id) })
-            .sorted { $0.app != $1.app ? $0.app < $1.app : $0.id < $1.id }
+        let devices = (shared.devices + local.devices.filter { !sharedIds.contains($0.id) }).sorted(by: byAppThenId)
         return Household(
             devices: devices,
             outputOrder: shared.outputOrder + local.outputOrder.filter { !shared.outputOrder.contains($0) },
             roomOrder: shared.roomOrder + local.roomOrder.filter { r in !shared.roomOrder.contains { $0.lowercased() == r.lowercased() } },
-            irBridge: trim(shared.irBridge).isEmpty ? local.irBridge : shared.irBridge,
+            irBridge: trimmed(shared.irBridge).isEmpty ? local.irBridge : shared.irBridge,
             tv: shared.tv ?? local.tv
         )
     }
 
     /// A TV without an address, port or control path is useless and dropped; a blank MAC is none.
     private static func volumeTv(_ t: JsonObject) -> VolumeTv? {
-        let host = trim(t.optString("host")), port = t.optInt("port", 0), control = trim(t.optString("control"))
+        let host = trimmed(t.optString("host")), port = t.optInt("port", 0), control = trimmed(t.optString("control"))
         guard !host.isEmpty, (1...65535).contains(port), !control.isEmpty else { return nil }
-        let name = trim(t.optString("name")), mac = trim(t.optString("mac"))
+        let name = trimmed(t.optString("name")), mac = trimmed(t.optString("mac"))
         return VolumeTv(name: name.isEmpty ? host : name, host: host, port: port, control: control, mac: mac.isEmpty ? nil : mac)
     }
 }

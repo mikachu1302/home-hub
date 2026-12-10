@@ -17,9 +17,11 @@ final class HomeHubUITests: XCTestCase {
     /// The keys the demo mode recorded, comma separated ("" when none).
     private var pressed: String { app.staticTexts["demo-keys"].label }
 
+    /// Waits until the recorded keys equal `expected`, then a little longer: a key sent twice must show up as twice.
     private func expectPressed(_ expected: String, _ message: String = "", timeout: TimeInterval = 3, line: UInt = #line) {
         let end = Date().addingTimeInterval(timeout)
         while pressed != expected && Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
         XCTAssertEqual(pressed, expected, message, line: line)
     }
 
@@ -75,6 +77,29 @@ final class HomeHubUITests: XCTestCase {
         action.tap()
         // Stick on, Wake-on-LAN, 1 s wait, then the amp's power key.
         expectPressed("stick_on,wake,Amp Power", timeout: 6)
+    }
+
+    func testBackLeavesSettingsPagesOneByOne() {
+        launch("SETTINGS")
+        let look = app.buttons["nav-Look"]
+        XCTAssertTrue(look.waitForExistence(timeout: 15), "Settings did not appear:\n\(app.debugDescription)")
+        look.tap()
+        XCTAssertTrue(app.buttons["style-Glass"].waitForExistence(timeout: 5))
+        app.buttons["back"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["nav-Look"].waitForExistence(timeout: 5), "back from a Settings page returns to the overview")
+        app.buttons["back"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["menu-Amplifier"].waitForExistence(timeout: 5), "back from the overview returns to the menu")
+    }
+
+    func testAddingAnActionOpensItsSteps() {
+        launch("PAGE", extra: ["-demoEdit", "YES"])
+        let add = app.buttons["add-block"]
+        XCTAssertTrue(add.waitForExistence(timeout: 15), "the page editor did not appear:\n\(app.debugDescription)")
+        add.tap()
+        let action = app.buttons["Action · one key, your own steps"]
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        action.tap()
+        XCTAssertTrue(app.buttons["+ Step"].waitForExistence(timeout: 5), "a new action opens its steps")
     }
 
     func testSwitchingAnOutputShowsItsNewState() {

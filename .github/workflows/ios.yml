@@ -3,7 +3,19 @@ name: iOS
 on:
   push:
     branches: [main]
-    paths: ['ios/**', 'spec/**', 'tools/port_data_to_swift.py', 'android/app/src/main/java/io/github/mikachu1302/homehub/core/**', '.github/workflows/ios.yml']
+    # The iOS app, the shared fixtures, the Kotlin core it mirrors, and every Kotlin file the Swift data is generated from.
+    paths:
+      - 'ios/**'
+      - 'spec/**'
+      - 'tools/port_data_to_swift.py'
+      - 'tools/gen_launcher_icons.py'
+      - 'android/app/src/main/java/io/github/mikachu1302/homehub/core/**'
+      - 'android/app/src/main/java/io/github/mikachu1302/homehub/ui/Glyphs.kt'
+      - 'android/app/src/main/java/io/github/mikachu1302/homehub/ui/Icons.kt'
+      - 'android/app/src/main/java/io/github/mikachu1302/homehub/ui/Theme.kt'
+      - 'android/app/src/main/java/io/github/mikachu1302/homehub/tv/AppLogos.kt'
+      - 'android/app/src/main/java/io/github/mikachu1302/homehub/tv/Prefs.kt'
+      - '.github/workflows/ios.yml'
   workflow_dispatch:
 
 jobs:
@@ -77,7 +89,7 @@ jobs:
           UDID=${{ steps.sim.outputs.udid }}
           APP=$(find build/derived/Build/Products -name HomeHub.app -path "*iphonesimulator*" | head -1)
           echo "app: $APP"
-          [ -n "$APP" ] || exit 0
+          [ -n "$APP" ] || { echo "no simulator build of the app"; exit 1; }
           mkdir -p build/shots
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl ui "$UDID" appearance dark || true
@@ -120,10 +132,12 @@ jobs:
           shot settings-remote-crt      -demoStyle crt   -demoSection SETTINGS -demoSettings Remote
           shot settings-tv-glass        -demoStyle glass -demoSection SETTINGS -demoSettings TV
           shot settings-atv-glass       -demoStyle glass -demoSection SETTINGS -demoSettings "Android TV"
-          shot settings-apps-crt        -demoStyle crt   -demoSection SETTINGS -demoSettings "App shortcuts"
+          shot settings-apps-crt        -demoStyle crt   -demoSection SETTINGS -demoSettings "App Shortcuts"
           shot settings-look-glass      -demoStyle glass -demoSection SETTINGS -demoSettings Look
           shot settings-share-qr-glass  -demoStyle glass -demoSection SETTINGS -demoSettings "Share QR"
           shot import-dialog-crt        -demoStyle crt   -demoImport YES
+          # A screen that closes the app (a crash) fails the step; the screenshots are uploaded either way.
+          [ ! -f build/shots/NOT_RUNNING.txt ] || { cat build/shots/NOT_RUNNING.txt; exit 1; }
 
       - name: Crash reports
         if: always()
@@ -139,7 +153,7 @@ jobs:
           xcodebuild build -project HomeHub.xcodeproj -scheme HomeHub -configuration Release -sdk iphoneos \
             -derivedDataPath ../build/device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > ../build/device.log || { tail -40 ../build/device.log; exit 1; }
           APP=$(find ../build/device/Build/Products -name HomeHub.app -path "*iphoneos*" | head -1)
-          [ -n "$APP" ] || exit 0
+          [ -n "$APP" ] || { echo "no device build of the app"; exit 1; }
           mkdir -p ../build/ipa/Payload
           cp -R "$APP" ../build/ipa/Payload/
           (cd ../build/ipa && zip -qry HomeHub-unsigned.ipa Payload)
@@ -149,7 +163,7 @@ jobs:
         with:
           name: screenshots
           path: build/shots
-          if-no-files-found: ignore
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -172,4 +186,4 @@ jobs:
         with:
           name: ipa-unsigned
           path: build/ipa/HomeHub-unsigned.ipa
-          if-no-files-found: ignore
+          if-no-files-found: error

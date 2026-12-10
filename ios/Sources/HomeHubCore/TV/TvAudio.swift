@@ -39,10 +39,19 @@ public enum Upnp {
             + "<u:\(action) xmlns:u=\"\(rendering)\"><InstanceID>0</InstanceID>\(args)</u:\(action)></s:Body></s:Envelope>"
     }
 
-    /// The text of the first `<name>…</name>` element, or nil.
+    /// The text of the first `<name>…</name>` element (also `<name attr="…">`), or nil.
     public static func tag(_ xml: String, _ name: String) -> String? {
-        guard let open = xml.range(of: "<\(name)>") ?? xml.range(of: "<\(name) "), let openEnd = xml[open.lowerBound...].firstIndex(of: ">"),
-              let close = xml.range(of: "</\(name)>", range: openEnd..<xml.endIndex) else { return nil }
+        var from = xml.startIndex
+        var openEnd: String.Index?
+        while let open = xml.range(of: "<\(name)", range: from..<xml.endIndex) {
+            // The name must end there: "<CurrentVolume>" or "<CurrentVolume xmlns=…>", not "<CurrentVolumeX>".
+            if open.upperBound < xml.endIndex, xml[open.upperBound] == ">" || xml[open.upperBound].isWhitespace {
+                openEnd = xml[open.upperBound...].firstIndex(of: ">")
+                break
+            }
+            from = open.upperBound
+        }
+        guard let openEnd, let close = xml.range(of: "</\(name)>", range: openEnd..<xml.endIndex) else { return nil }
         return xml[xml.index(after: openEnd)..<close.lowerBound]
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
@@ -76,7 +85,7 @@ public enum Wol {
     /// 6 bytes from "AA:BB:CC:DD:EE:FF" (also with dashes or spaces), or nil when it is not a MAC address.
     public static func parseMac(_ text: String) -> [UInt8]? {
         let hex = text.filter { $0 != ":" && $0 != "-" && $0 != " " }
-        guard hex.count == 12, hex.allSatisfy({ $0.isHexDigit }) else { return nil }
+        guard hex.count == 12, hex.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
         let chars = Array(hex)
         return stride(from: 0, to: 12, by: 2).map { UInt8(String(chars[$0...$0 + 1]), radix: 16)! }
     }

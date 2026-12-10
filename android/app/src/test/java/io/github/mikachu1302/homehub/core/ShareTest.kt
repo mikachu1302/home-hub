@@ -152,21 +152,12 @@ class ShareTest {
         assertTrue("classified more than once: $twice", twice.isEmpty())
         val unclassified = keys - sets.flatten().toSet()
         assertTrue("not classified (see docs/SHARING.md): $unclassified", unclassified.isEmpty())
-        // What SetupShare carries today; change together with Household/Preferences, SetupShare and docs/SHARING.md.
-        assertEquals(
-            setOf(SettingKeys.DEVICES, SettingKeys.OUTPUT_ORDER, SettingKeys.ROOM_ORDER, SettingKeys.IR_BRIDGE, SettingKeys.TV_AUDIO),
-            SettingKeys.HOUSEHOLD,
-        )
-        assertEquals(
-            setOf(
-                SettingKeys.SWITCH_VIEW, SettingKeys.MENU_ORDER, SettingKeys.MENU_NAMES, SettingKeys.STYLE, SettingKeys.PALETTE,
-                SettingKeys.SCANLINES, SettingKeys.PAGES, SettingKeys.SWITCH_LAYOUT,
-                SettingKeys.TV_APPS, SettingKeys.TV_HAPTICS, SettingKeys.TV_SMOOTH_PRESS, SettingKeys.TV_KEEP_AWAKE,
-                SettingKeys.TV_THEATER, SettingKeys.TV_VOLUME,
-            ),
-            SettingKeys.PREFERENCES,
-        )
-        // The pairing never leaves this phone (its key is in the Keystore).
-        assertEquals(setOf(SettingKeys.LAST_SECTION, SettingKeys.BACK_HINT, SettingKeys.LAST_PAGE, SettingKeys.TV_PAIRED, SettingKeys.TV_ACTIVE), SettingKeys.STATE)
+        // The classes, as both apps must have them (spec/fixtures/setting-keys.json; the iPhone app reads it too).
+        val dir = System.getProperty("fixtures") ?: error("fixtures system property not set")
+        val fixture = JSONObject(File(dir, "setting-keys.json").readText())
+        fun classOf(name: String) = fixture.getJSONArray(name).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+        assertEquals(classOf("household"), SettingKeys.HOUSEHOLD)
+        assertEquals(classOf("preference"), SettingKeys.PREFERENCES)
+        assertEquals(classOf("state"), SettingKeys.STATE)
     }
 }

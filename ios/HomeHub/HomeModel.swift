@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import Network
 import HomeHubCore
 
@@ -52,9 +53,10 @@ private struct ChannelKey: Hashable {
 @MainActor
 final class HomeModel: ObservableObject {
     private let store: Store
+    private let secrets: SecretStore
     private let shelly = ShellyClient()
-    private let secrets = SecretStore()
     private let bridge = IrBridgeClient()
+    /// Demo mode: made-up devices in a store in memory, and nothing sent over the network.
     let demo = Demo.enabled
 
     @Published private(set) var devices: [SavedDevice]
@@ -86,8 +88,8 @@ final class HomeModel: ObservableObject {
     @Published private var unreachable = [String: Bool]()
     @Published private var busy = Set<ChannelKey>()
 
-    /// A Settings page another page asked for (its name) and where back from it returns to; read once by Settings.
-    @Published var settingsEntry: (page: String, from: AppSection)?
+    /// A Settings page another page asked for and where back from it returns to; read once by Settings.
+    @Published var settingsEntry: (page: SettingsPage, from: AppSection)?
     /// A custom page is in edit mode: theater mode is off meanwhile.
     @Published var pageEditing = false
     /// A received setup waiting for the user's confirmation.
@@ -100,48 +102,33 @@ final class HomeModel: ObservableObject {
     @Published private(set) var appIcon: String
 
     private var pressesInFlight = 0
-    private var actionTask: Task<Void, Never>?
+    /// One action at a time, also across page changes (which clear `actionRun`).
+    private var actionRunning = false
     private let pathMonitor = NWPathMonitor()
+    /// Inner back states (Android's BackHandler): the innermost runs first, see `goBack`.
+    private var backHandlers = [(id: UUID, action: () -> Void)]()
 
-    init(store: Store = Store()) {
+    init(store: Store = .app, secrets: SecretStore = .app) {
         self.store = store
-        if Demo.enabled {
-            devices = Demo.devices
-            outputOrder = []
-            roomOrder = ["Living room"]
-            irBridge = "192.0.2.20"
-            bridgeLogin = BridgeLogin(user: "demo", password: "demo")
-            pages = [Demo.page]
-            var a = Appearance()
-            if let s = Demo.style { a.style = s }
-            if let p = Demo.palette { a.palette = p }
-            appearance = a
-            switchView = Demo.switchView ?? .rooms
-            switchLayout = Demo.switchLayout ?? .list
-            menuOrder = []
-            menuNames = [:]
-            section = Demo.section
-            pageId = Demo.page.id
-            appIcon = ""
-        } else {
-            devices = store.devices
-            outputOrder = store.outputOrder
-            roomOrder = store.roomOrder
-            irBridge = store.irBridge
-            bridgeLogin = secrets.bridgeLogin
-            pages = store.pages
-            appearance = store.appearance
-            switchView = store.switchView
-            switchLayout = store.switchLayout
-            menuOrder = store.menuOrder
-            menuNames = store.menuNames
-            section = store.lastSection
-            pageId = store.lastPage
-            appIcon = store.appIcon
-        }
+        self.secrets = secrets
+        devices = store.devices
+        outputOrder = store.outputOrder
+        roomOrder = store.roomOrder
+        irBridge = store.irBridge
+        bridgeLogin = secrets.bridgeLogin
+        pages = store.pages
+        appearance = store.appearance
+        switchView = store.switchView
+        switchLayout = store.switchLayout
+        menuOrder = store.menuOrder
+        menuNames = store.menuNames
+        // The store keeps Settings as the menu (the app never reopens on Settings); the demo may start there.
+        section = Demo.enabled ? Demo.section : store.lastSection
+        pageId = store.lastPage
+        appIcon = store.appIcon
         if demo {
             statuses = Demo.statuses
-            for d in Demo.devices { for ch in 0..<d.channels { configs[ChannelKey(device: d.id, channel: ch)] = Demo.config(ch) } }
+            for d in devices { for ch in 0..<d.channels { configs[ChannelKey(device: d.id, channel: ch)] = Demo.config(ch) } }
         } else {
             // When the phone gets a network again (Wi-Fi back, VPN up), refresh at once.
             pathMonitor.pathUpdateHandler = { [weak self] path in
@@ -194,7 +181,7 @@ final class HomeModel: ObservableObject {
 
     func moveMenu(_ from: Int, _ delta: Int) {
         menuOrder = moved(menu, from, delta)
-        if !demo { store.menuOrder = menuOrder }
+        store.menuOrder = menuOrder
     }
 
     func openMenu(_ id: String) {
@@ -203,7 +190,7 @@ final class HomeModel: ObservableObject {
 
     func openPage(_ id: String) {
         pageId = id
-        if !demo { store.lastPage = id }
+        store.lastPage = id
         open(.page)
     }
 
@@ -220,42 +207,42 @@ final class HomeModel: ObservableObject {
     func deletePage(_ id: String) {
         savePages(pages.filter { $0.id != id })
         menuOrder = menuOrder.filter { $0 != pagePrefix + id }
-        if !demo { store.menuOrder = menuOrder }
+        store.menuOrder = menuOrder
         if section == .page && pageId == id { back() }
     }
 
     private func savePages(_ list: [CustomPage]) {
         pages = list
-        if !demo { store.pages = list }
+        store.pages = list
     }
 
     /// A blank name goes back to the default title.
     func renameSection(_ section: AppSection, _ name: String) {
         let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { menuNames[section.rawValue] = nil } else { menuNames[section.rawValue] = t }
-        if !demo { store.menuNames = menuNames }
+        store.menuNames = menuNames
     }
 
     func updateAppearance(_ change: (inout Appearance) -> Void) {
         change(&appearance)
-        if !demo { store.appearance = appearance }
+        store.appearance = appearance
     }
 
     func showLayout(_ layout: SwitchLayout) {
         switchLayout = layout
-        if !demo { store.switchLayout = layout }
+        store.switchLayout = layout
     }
 
     func showView(_ view: SwitchView) {
         switchView = view
-        if !demo { store.switchView = view }
+        store.switchView = view
     }
 
     /// iOS asks before every icon change, so the icon changes only when the user picks one (AGENTS.md).
     func pickIcon(_ name: String) {
         appIcon = name
-        if !demo { store.appIcon = name }
-        LauncherIcon.apply(name)
+        store.appIcon = name
+        if !demo { LauncherIcon.apply(name) }
     }
 
     func open(_ target: AppSection) {
@@ -265,7 +252,6 @@ final class HomeModel: ObservableObject {
             actionRun = nil
         }
         section = target
-        if demo { return }
         store.lastSection = target
         if target != .menu && !store.backHintShown {
             store.backHintShown = true
@@ -275,13 +261,27 @@ final class HomeModel: ObservableObject {
 
     func back() { open(.menu) }
 
-    /// Opens Settings at `page` (a page name); back from it returns to `from`.
-    func openSettings(_ page: String, from: AppSection) {
+    /// Opens Settings at `page`; back from it returns to `from`.
+    func openSettings(_ page: SettingsPage, from: AppSection) {
         settingsEntry = (page, from)
         open(.settings)
     }
 
     func hintShown() { backHint = false }
+
+    /// While [id] is registered, back (the header's key, the edge swipe) runs [action] instead of going to the menu.
+    func setBackHandler(_ id: UUID, _ action: @escaping () -> Void) {
+        removeBackHandler(id)
+        backHandlers.append((id, action))
+    }
+
+    func removeBackHandler(_ id: UUID) { backHandlers.removeAll { $0.id == id } }
+
+    /// Back as Android's system back: the innermost open state first (an edit mode, a Settings page, pairing), else the
+    /// menu.
+    func goBack() {
+        if let inner = backHandlers.last { inner.action() } else { back() }
+    }
 
     // MARK: talking to the switches
 
@@ -322,12 +322,12 @@ final class HomeModel: ObservableObject {
     /// Moves a room; "Other" (no room) always stays last.
     func moveRoom(_ from: Int, _ delta: Int) {
         roomOrder = moved(roomGroups.compactMap(\.room), from, delta)
-        if !demo { store.roomOrder = roomOrder }
+        store.roomOrder = roomOrder
     }
 
     private func saveOutputOrder(_ order: [String]) {
         outputOrder = order
-        if !demo { store.outputOrder = order }
+        store.outputOrder = order
     }
 
     /// The "Try now" button.
@@ -366,7 +366,7 @@ final class HomeModel: ObservableObject {
         devices = devices.map { d in
             d.id != o.device.id ? d : d.withPrefs(o.channel, OutputPrefs(name: name.trimmingCharacters(in: .whitespacesAndNewlines), room: cleanRoom, icon: icon.id))
         }
-        if !demo { store.devices = devices }
+        store.devices = devices
         guard let config, config != o.config else { return }
         if demo { configs[ChannelKey(device: o.device.id, channel: o.channel)] = config; return }
         Task {
@@ -386,7 +386,7 @@ final class HomeModel: ObservableObject {
             defer { discovering = false }
             let found = demo ? [] : await findShellys()
             devices = mergeDevices(devices, found)
-            if !demo { store.devices = devices }
+            store.devices = devices
             message = found.isEmpty
                 ? "No Shelly found. Are you on the home Wi-Fi? Is local network access on (Settings > Home Hub)?"
                 : "Found \(found.count) Shelly devices"
@@ -400,10 +400,8 @@ final class HomeModel: ObservableObject {
     func shareLink(household: Bool, preferences: Bool, passwords: Bool) -> String? {
         let secret = passwords ? bridgeLogin.map { Secrets(irBridge: $0) } : nil
         if !household && !preferences && secret == nil { return nil }
-        let h = demo ? Household(devices: devices, outputOrder: outputOrder, roomOrder: roomOrder, irBridge: irBridge) : store.household
-        let p = demo ? Preferences(switchView: switchView, menuOrder: menuOrder, menuNames: menuNames, appearance: appearance, pages: pages,
-                                   switchLayout: switchLayout) : store.preferences
-        return SetupShare.toLink(SharedSetup(household: household ? h : nil, preferences: preferences ? p : nil, secrets: secret))
+        return SetupShare.toLink(SharedSetup(household: household ? store.household : nil, preferences: preferences ? store.preferences : nil,
+                                             secrets: secret))
     }
 
     /// A link from the camera, a messenger or the clipboard; parsed now, applied only after confirmation.
@@ -422,7 +420,7 @@ final class HomeModel: ObservableObject {
         guard let shared = pendingImport else { return }
         pendingImport = nil
         if takePreferences, let p = shared.preferences {
-            if !demo { store.preferences = p }
+            store.preferences = p
             switchView = p.switchView
             menuOrder = p.menuOrder
             menuNames = p.menuNames
@@ -431,14 +429,13 @@ final class HomeModel: ObservableObject {
             switchLayout = p.switchLayout
         }
         if let login = shared.secrets?.irBridge {
-            if !demo { secrets.bridgeLogin = login }
+            secrets.bridgeLogin = login
             bridgeLogin = login
             bridgeCheck = nil
         }
         if let h = shared.household {
-            let local = demo ? Household(devices: devices, outputOrder: outputOrder, roomOrder: roomOrder, irBridge: irBridge) : store.household
-            let merged = SetupShare.merge(local, h)
-            if !demo { store.household = merged }
+            let merged = SetupShare.merge(store.household, h)
+            store.household = merged
             devices = merged.devices
             outputOrder = merged.outputOrder
             roomOrder = merged.roomOrder
@@ -456,10 +453,8 @@ final class HomeModel: ObservableObject {
         irBridge = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let u = user.trimmingCharacters(in: .whitespacesAndNewlines)
         bridgeLogin = u.isEmpty ? nil : BridgeLogin(user: u, password: password)
-        if !demo {
-            store.irBridge = irBridge
-            secrets.bridgeLogin = bridgeLogin
-        }
+        store.irBridge = irBridge
+        secrets.bridgeLogin = bridgeLogin
         bridgeCheck = nil
         if !irBridge.isEmpty { checkBridge() }
     }
@@ -522,7 +517,10 @@ final class HomeModel: ObservableObject {
             } catch {
                 status = .failed(key, reason: "the bridge did not answer (Wi-Fi, power or VPN?)")
             }
-            if section == from.0 && pageId == from.1 { irStatus = status }
+            if section == from.0 && pageId == from.1 {
+                irStatus = status
+                if case .failed = status { announce(irStatusText(status, ready: true)) }
+            }
         }
     }
 
@@ -534,13 +532,15 @@ final class HomeModel: ObservableObject {
     /// Runs `action`'s steps in order (`runSteps`); the header says which failed. Runs on when the page is left; one
     /// action at a time.
     func runAction(_ action: Action, tv: ActionTargets) {
-        if actionTask != nil && actionRun?.done == false {
+        if actionRunning {
             message = "An action is still running"
             return
         }
+        actionRunning = true
         let page = pageId
         let names: (String) -> String? = { [weak self] key in self?.outputs.first { $0.key == key }?.name }
-        actionTask = Task {
+        Task {
+            defer { actionRunning = false }
             let result = await runSteps(action, outputName: names, run: { [weak self] step in
                 guard let self else { return "app closed" }
                 return await self.runStep(step, tv)
@@ -550,7 +550,13 @@ final class HomeModel: ObservableObject {
                 self?.actionRun = ActionRun(pageId: page, actionId: action.id, text: text, done: false)
             })
             actionRun = ActionRun(pageId: page, actionId: action.id, text: result.text, done: true, failed: result.failed)
+            announce(result.text)
         }
+    }
+
+    /// VoiceOver reads [text] out (the header's status line changes without focus; Android marks it a live region).
+    private func announce(_ text: String) {
+        UIAccessibility.post(notification: .announcement, argument: text)
     }
 
     /// One step of an action; nil when it worked, else why not.

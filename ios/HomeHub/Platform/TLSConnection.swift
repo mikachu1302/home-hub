@@ -55,9 +55,9 @@ final class TLSConnection {
     /// Opens the connection and completes the TLS handshake.
     func connect(timeout: TimeInterval = 5) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            let once = Once()
+            let once = OnceFlag()
             let finish: (Result<Void, Error>) -> Void = { result in
-                guard once.first() else { return }
+                guard once.claim() else { return }
                 continuation.resume(with: result)
             }
             connection.stateUpdateHandler = { [weak self] state in
@@ -75,9 +75,10 @@ final class TLSConnection {
                 }
             }
             queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
-                guard let self else { return }
+                // Only a connection that is not ready yet is given up: one that connected stays open.
+                guard let self, once.claim() else { return }
                 self.connection.cancel()
-                finish(.failure(ConnectionError(message: "The TV did not answer")))
+                continuation.resume(throwing: ConnectionError(message: "The TV did not answer"))
             }
             connection.start(queue: queue)
         }
@@ -131,18 +132,5 @@ private final class PinCheck {
         let ok = pin == nil || SHA256.hex([UInt8](der)) == pin
         if !ok { wrong = true }
         return ok
-    }
-}
-
-/// Lets exactly one caller through (a continuation must be resumed once).
-private final class Once {
-    private let lock = NSLock()
-    private var done = false
-    func first() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if done { return false }
-        done = true
-        return true
     }
 }

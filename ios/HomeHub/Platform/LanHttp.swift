@@ -45,28 +45,36 @@ struct LanHttp {
     /// A request whose status the caller handles itself (the bridge login answers 401 with a challenge). A POST always
     /// carries `Content-Length` (0 when empty): the bridge refuses a POST without it (HTTP 411).
     func send(_ host: String, _ path: String, method: String, body: String?, headers: [String: String] = [:]) async throws -> HttpAnswer {
-        let address = try await Self.resolveLan(host)
+        // One deadline for resolving and the exchange, as Android's withTimeoutOrNull around both.
+        let deadline = Date().addingTimeInterval(timeout * 2 + 0.5)
+        let address = try await Self.resolveLan(host, deadline: deadline)
         let bytes = Array((body ?? "").utf8)
         var request = "\(method) \(path) HTTP/1.1\r\nHost: \(Self.hostHeader(address, port))\r\nConnection: close\r\nAccept: */*\r\n"
         for (k, v) in headers { request += "\(k): \(v)\r\n" }
         if body != nil || method == "POST" || method == "PUT" { request += "Content-Length: \(bytes.count)\r\n" }
         request += "\r\n"
-        let raw = try await Self.exchange(address, port, Array(request.utf8) + bytes, timeout: timeout)
+        let raw = try await Self.exchange(address, port, Array(request.utf8) + bytes, deadline: deadline)
         return try Self.parse(raw)
     }
 
     // MARK: resolving
 
-    /// All addresses of [host] must be on the LAN; IPv4 is preferred. Returns the checked address as a literal.
-    static func resolveLan(_ host: String) async throws -> String {
+    /// All addresses of [host] must be on the LAN; IPv4 is preferred. Returns the checked address as a literal. A name
+    /// that does not resolve by [deadline] (a `.local` name away from home) fails then, not whenever the resolver gives up.
+    static func resolveLan(_ host: String, deadline: Date = Date().addingTimeInterval(5)) async throws -> String {
         let name = host.trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
         if let literal = parseIpLiteral(name) {
             guard isLanAddress(literal) else { throw NotLanError(host: host) }
-            return name
+            return ipLiteral(literal)
         }
+        let once = OnceFlag()
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(with: Result { try resolveBlocking(name) })
+                let result = Result { try resolveBlocking(name) }
+                if once.claim() { continuation.resume(with: result) }
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + max(0, deadline.timeIntervalSinceNow)) {
+                if once.claim() { continuation.resume(throwing: HttpError(message: "\(host) did not answer in time")) }
             }
         }
     }
@@ -88,9 +96,7 @@ struct LanHttp {
             } else { continue }
             // Every address must be local, not just the first: a name must not smuggle in a public one.
             guard isLanAddress(bytes) else { throw NotLanError(host: host) }
-            if bytes.count == 4 { v4 = v4 ?? bytes.map(String.init).joined(separator: ".") } else {
-                v6 = v6 ?? stride(from: 0, to: 16, by: 2).map { String(UInt16(bytes[$0]) << 8 | UInt16(bytes[$0 + 1]), radix: 16) }.joined(separator: ":")
-            }
+            if bytes.count == 4 { v4 = v4 ?? ipLiteral(bytes) } else { v6 = v6 ?? ipLiteral(bytes) }
         }
         guard let address = v4 ?? v6 else { throw NotLanError(host: host) }
         return address
@@ -103,17 +109,12 @@ struct LanHttp {
 
     // MARK: the exchange
 
-    private final class Once {
-        private let lock = NSLock()
-        private var done = false
-        func claim() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
-    }
-
-    /// Opens a TCP connection to the checked [address], sends [request], reads until the server closes.
-    static func exchange(_ address: String, _ port: UInt16, _ request: [UInt8], timeout: TimeInterval) async throws -> [UInt8] {
+    /// Opens a TCP connection to the checked [address], sends [request], reads until the answer is complete (its
+    /// Content-Length or last chunk) or the server closes.
+    static func exchange(_ address: String, _ port: UInt16, _ request: [UInt8], deadline: Date) async throws -> [UInt8] {
         let connection = NWConnection(host: NWEndpoint.Host(address), port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
         let queue = DispatchQueue(label: "lanhttp")
-        let once = Once()
+        let once = OnceFlag()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[UInt8], Error>) in
                 var received = [UInt8]()
@@ -125,7 +126,13 @@ struct LanHttp {
                 func read() {
                     connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { data, _, complete, error in
                         if let data { received += data }
-                        if complete || (error != nil && !received.isEmpty) { finish(.success(received)) } else if let error { finish(.failure(error)) } else { read() }
+                        if complete || isComplete(received) || (error != nil && !received.isEmpty) {
+                            finish(.success(received))
+                        } else if let error {
+                            finish(.failure(error))
+                        } else {
+                            read()
+                        }
                     }
                 }
                 connection.stateUpdateHandler = { state in
@@ -136,33 +143,53 @@ struct LanHttp {
                         })
                     case .failed(let error): finish(.failure(error))
                     case .waiting(let error): finish(.failure(error)) // no route (no Wi-Fi, VPN down): don't wait for one
+                    case .cancelled: finish(.failure(CancellationError()))
                     default: break
                     }
                 }
                 connection.start(queue: queue)
-                queue.asyncAfter(deadline: .now() + timeout * 2 + 0.5) { finish(.failure(HttpError(message: "\(address) did not answer in time"))) }
+                queue.asyncAfter(deadline: .now() + max(0, deadline.timeIntervalSinceNow)) {
+                    finish(.failure(HttpError(message: "\(address) did not answer in time")))
+                }
             }
         } onCancel: {
             connection.cancel()
         }
     }
 
-    /// Status line, headers and body (Content-Length, chunked, or up to the close).
-    static func parse(_ raw: [UInt8]) throws -> HttpAnswer {
+    /// The status line and headers (names in lower case), and where the body starts; nil while the head is incomplete.
+    private static func head(_ raw: [UInt8]) -> (code: Int?, headers: [String: String], bodyStart: Int)? {
         let separator: [UInt8] = [13, 10, 13, 10]
-        guard let end = (0..<max(0, raw.count - 3)).first(where: { Array(raw[$0..<$0 + 4]) == separator }) else {
-            throw HttpError(message: "No HTTP answer")
-        }
-        let head = String(decoding: raw[0..<end], as: UTF8.self).components(separatedBy: "\r\n")
-        let status = head.first?.split(separator: " ") ?? []
-        guard status.count >= 2, status[0].hasPrefix("HTTP/"), let code = Int(status[1]) else { throw HttpError(message: "No HTTP answer") }
+        guard let end = (0..<max(0, raw.count - 3)).first(where: { Array(raw[$0..<$0 + 4]) == separator }) else { return nil }
+        let lines = String(decoding: raw[0..<end], as: UTF8.self).components(separatedBy: "\r\n")
+        let status = lines.first?.split(separator: " ") ?? []
+        let code = status.count >= 2 && status[0].hasPrefix("HTTP/") ? Int(status[1]) : nil
         var headers = [String: String]()
-        for line in head.dropFirst() {
+        for line in lines.dropFirst() {
             guard let colon = line.firstIndex(of: ":") else { continue }
             let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
             if headers[name] == nil { headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces) }
         }
-        var body = Array(raw[(end + 4)...])
+        return (code, headers, end + 4)
+    }
+
+    /// The whole answer is here: as long as its Content-Length says, or its last (empty) chunk. Without either the
+    /// answer ends when the server closes.
+    static func isComplete(_ raw: [UInt8]) -> Bool {
+        guard let h = head(raw) else { return false }
+        let bodyCount = raw.count - h.bodyStart
+        if h.headers["transfer-encoding"]?.lowercased().contains("chunked") == true {
+            return bodyCount >= 5 && Array(raw.suffix(5)) == Array("0\r\n\r\n".utf8)
+        }
+        if let length = h.headers["content-length"].flatMap({ Int($0) }) { return bodyCount >= length }
+        return false
+    }
+
+    /// Status line, headers and body (Content-Length, chunked, or up to the close).
+    static func parse(_ raw: [UInt8]) throws -> HttpAnswer {
+        guard let h = head(raw), let code = h.code else { throw HttpError(message: "No HTTP answer") }
+        let headers = h.headers
+        var body = Array(raw[h.bodyStart...])
         if headers["transfer-encoding"]?.lowercased().contains("chunked") == true {
             var out = [UInt8](), i = 0
             while i < body.count {

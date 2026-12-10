@@ -67,27 +67,6 @@ public struct PbMessage {
         if case .bytes(let b)? = fields[field]?.first { return try? parsePb(b) }
         return nil
     }
-
-    /// One-line dump for debug logs: field numbers with values, nested messages in braces.
-    public func describe(depth: Int = 0) -> String {
-        let parts = fields.keys.sorted().map { field -> String in
-            fields[field]!.map { v -> String in
-                switch v {
-                case .varint(let n): return "\(field)=\(n)"
-                case .bytes(let b): return "\(field)=" + Self.describeBytes(b, depth: depth)
-                }
-            }.joined(separator: ",")
-        }
-        return "{" + parts.joined(separator: " ") + "}"
-    }
-
-    private static func describeBytes(_ bytes: [UInt8], depth: Int) -> String {
-        if bytes.isEmpty { return "{}" }
-        let text = String(decoding: bytes, as: UTF8.self)
-        if text.unicodeScalars.allSatisfy({ $0.value >= 32 && $0 != "\u{FFFD}" }) { return "\"" + String(text.prefix(60)) + "\"" }
-        if depth < 4, let inner = try? parsePb(bytes) { return inner.describe(depth: depth + 1) }
-        return "bytes[\(bytes.count)]"
-    }
 }
 
 public func parsePb(_ data: [UInt8]) throws -> PbMessage {

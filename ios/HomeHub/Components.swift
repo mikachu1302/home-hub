@@ -30,6 +30,32 @@ extension EnvironmentValues {
     }
 }
 
+/// Android's BackHandler: while `enabled`, back (the header's key, the edge swipe, VoiceOver's escape) runs `action`
+/// instead of going to the menu; the innermost one wins (`HomeModel.goBack`).
+private struct BackHandler: ViewModifier {
+    @EnvironmentObject private var vm: HomeModel
+    let enabled: Bool
+    let action: () -> Void
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { update(enabled) }
+            .onChange(of: enabled) { update($0) }
+            .onDisappear { vm.removeBackHandler(id) }
+    }
+
+    private func update(_ on: Bool) {
+        if on { vm.setBackHandler(id, action) } else { vm.removeBackHandler(id) }
+    }
+}
+
+extension View {
+    func backHandler(enabled: Bool = true, _ action: @escaping () -> Void) -> some View {
+        modifier(BackHandler(enabled: enabled, action: action))
+    }
+}
+
 /// What one touch on a key is doing.
 private final class KeyTouch {
     var downFired = false
@@ -38,16 +64,23 @@ private final class KeyTouch {
     var ticker: Task<Void, Never>?
 }
 
-/// One key, drawn for the current style: tv-remote's key without its TV connection (Android's ui/Controls.kt
-/// `RemoteButton`). `onPress` fires on touch down so it feels immediate; with `repeats`, holding the key calls it again
-/// every `repeatEvery` after 400 ms, with `true` for the repeats. `onClick` fires on release, for keys that open or
-/// toggle something. `active` marks a state that is on; `strong` keeps the glowing border; `ghost` draws no
-/// background or border. `content` gets the colour to draw in. VoiceOver's double tap is one press.
+/// How far a finger may move on a key that acts on release before the touch counts as a scroll or swipe, not a tap.
+private let tapSlop: CGFloat = 10
+
+/// One key, drawn for the current style, with tv-remote's touch rules (Android's ui/Controls.kt `RemoteButton`; the TV
+/// remote's `RemoteButton` builds on it). `onPress` fires on touch down so it feels immediate; with `repeats`, holding
+/// the key calls it again every `repeatEvery` ms after 400 ms, with `true` for the repeats. `onRelease` follows every
+/// press that went down, also when the touch is taken over (never leave a key held). On a swipeable page a touch waits
+/// 100 ms to see whether it becomes a swipe; a quick tap inside that window runs `onTap` (else press and release at
+/// once). `onClick` fires on release, for keys that open or toggle something; moving the finger cancels it, so a scroll
+/// that starts on such a key does nothing. `active` marks a state that is on; `strong` keeps the glowing border;
+/// `ghost` draws no background or border. `content` gets the colour to draw in. VoiceOver's double tap is one press.
 struct KeyButton<Content: View>: View {
     @Environment(\.term) private var term
     @Environment(\.swipeable) private var swipeable
     @Environment(\.haptics) private var haptics
     @Environment(\.isEnabled) private var enabled
+    @EnvironmentObject private var pageDrag: PageDragState
 
     let description: String
     var width: CGFloat?
@@ -64,17 +97,22 @@ struct KeyButton<Content: View>: View {
     var shape: KeyShape?
     var identifier: String?
     var onPress: ((Bool) -> Void)?
+    var onRelease: (() -> Void)?
+    var onTap: (() -> Void)?
     var onClick: (() -> Void)?
     @ViewBuilder var content: (Color) -> Content
 
     @State private var pressed = false
     @State private var touch: KeyTouch?
+    /// The current touch moved like a swipe or scroll: ignore the rest of it. Cleared when the finger lifts and at the
+    /// first event of the next touch (which starts with zero movement), so a missed lift cannot swallow a tap.
     @State private var ignore = false
     @GestureState private var isDown = false
 
     private var keyShape: KeyShape { shape ?? term.controlShape }
     private var accent: Color { look == .action ? term.action : term.primary }
     private var glowColor: Color? { !enabled ? nil : active ? (activeColor ?? accent) : strong ? accent : nil }
+    private var actsOnDown: Bool { onPress != nil || onTap != nil }
 
     private var contentColor: Color {
         if !enabled { return term.dim.opacity(0.45) }
@@ -99,29 +137,38 @@ struct KeyButton<Content: View>: View {
             .frame(minWidth: width, maxWidth: width ?? .infinity, minHeight: height, maxHeight: height ?? .infinity)
             .background(keyShape.fill(fill))
             .overlay(border)
-            .background(glow)
+            .background(glowLayer)
             .contentShape(keyShape)
-            .gesture(
-                DragGesture(minimumDistance: 0)
+            // Simultaneous, so a scroll view or pager around the key still scrolls; global, so a scroll counts as movement.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .global)
                     .updating($isDown) { _, state, _ in state = true }
                     .onChanged { value in
                         guard enabled else { return }
                         if value.translation == .zero { ignore = false }
                         if ignore { return }
                         if touch == nil { begin() }
-                        if let t = touch, !t.downFired, swipeable, hypot(value.translation.width, value.translation.height) > 10 {
+                        let moved = hypot(value.translation.width, value.translation.height)
+                        // A touch that travels before the key went down is a swipe, not a press; one on a key that acts
+                        // on release is a scroll, not a click.
+                        if let t = touch, moved > tapSlop, (!t.downFired && swipeable) || !actsOnDown {
                             ignore = true
                             end(completed: false)
                         }
-                        // A finger that slides off the key does not click it on release.
-                        if hypot(value.translation.width, value.translation.height) > 40 && onPress == nil { ignore = true; end(completed: false) }
                     }
                     .onEnded { _ in if !ignore { end(completed: true) } }
             )
             .onChange(of: isDown) { down in
                 if down { return }
                 ignore = false
+                // Without an `onEnded` the touch was taken over (a swipe, the system): release without clicking.
                 DispatchQueue.main.async { if touch != nil { end(completed: false) } }
+            }
+            .onChange(of: pageDrag.dragging) { dragging in
+                if dragging, let t = touch, !t.downFired {
+                    ignore = true
+                    end(completed: false)
+                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(description)
@@ -129,7 +176,7 @@ struct KeyButton<Content: View>: View {
             .accessibilityIdentifier(identifier ?? "key-" + description)
             .accessibilityAction(.default) {
                 guard enabled else { return }
-                onPress?(false)
+                tap()
                 onClick?()
             }
     }
@@ -144,38 +191,32 @@ struct KeyButton<Content: View>: View {
         }
     }
 
-    @ViewBuilder private var glow: some View {
-        if let g = glowColor, !ghost {
-            ZStack {
-                keyShape.stroke(g.opacity(0.05), lineWidth: 18)
-                keyShape.stroke(g.opacity(0.08), lineWidth: 12)
-                keyShape.stroke(g.opacity(0.16), lineWidth: 7)
-            }
-        }
+    @ViewBuilder private var glowLayer: some View {
+        if let g = glowColor, !ghost { Color.clear.glow(g, keyShape) }
     }
 
     private func begin() {
         let t = KeyTouch()
         touch = t
         pressed = true
-        if swipeable {
-            // The touch may be a swipe (next section): wait briefly; a quick tap still goes out as one press.
+        if swipeable && actsOnDown {
+            // The touch may be a swipe (next page, or the system's home gesture): wait briefly. If the pager or the
+            // system takes the touch over, nothing is sent; a quick tap is sent as one press.
             t.window = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 100_000_000)
                 if Task.isCancelled || t.finished { return }
                 fireDown(t)
             }
-        } else {
+        } else if actsOnDown {
             fireDown(t)
         }
     }
 
     private func fireDown(_ t: KeyTouch) {
         t.downFired = true
-        guard let onPress else { return }
         if haptics { Haptics.tap() }
-        onPress(false)
-        if repeats {
+        onPress?(false)
+        if repeats, let onPress {
             t.ticker = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 400_000_000)
                 while !Task.isCancelled {
@@ -186,31 +227,36 @@ struct KeyButton<Content: View>: View {
         }
     }
 
+    /// A whole press at once: a quick tap inside the swipe window, or VoiceOver's double tap.
+    private func tap() {
+        if let onTap {
+            onTap()
+        } else if onPress != nil {
+            onPress?(false)
+            onRelease?()
+        }
+    }
+
     private func end(completed: Bool) {
         guard let t = touch, !t.finished else { return }
         t.finished = true
         t.window?.cancel()
         t.ticker?.cancel()
-        if completed {
-            if !t.downFired {
-                if haptics { Haptics.tap() }
-                onPress?(false)
-            } else if onPress == nil && haptics {
-                Haptics.tap()
-            }
-            onClick?()
+        if t.downFired {
+            onRelease?()
+        } else if completed && actsOnDown {
+            if haptics { Haptics.tap() }
+            tap()
+        } else if completed && haptics {
+            Haptics.tap()
         }
+        if completed { onClick?() }
         touch = nil
         pressed = false
     }
 }
 
-// MARK: - text helpers
-
-extension View {
-    /// The CRT text glow when `on`.
-    func glowIf(_ on: Bool, _ color: Color) -> some View { shadow(color: on ? color.opacity(0.75) : .clear, radius: 5) }
-}
+// MARK: - text
 
 /// Text in the style's font.
 struct TText: View {
@@ -279,7 +325,7 @@ struct PageHeader<Leading: View, Trailing: View>: View {
                 if hasLeading { leading() } else if let back { BackKeyView(onBack: back) }
                 VStack(alignment: .leading, spacing: 0) {
                     if term.crt {
-                        Text("> " + title.uppercased()).font(term.font(18)).foregroundColor(term.primary).glowIf(true, term.primary)
+                        Text("> " + title.uppercased()).font(term.font(18)).foregroundColor(term.primary).textGlow(term.primary)
                             .lineLimit(1).accessibilityAddTraits(.isHeader)
                         if let status {
                             Text(status.uppercased()).font(term.font(14)).foregroundColor(color).lineLimit(1)
@@ -326,10 +372,11 @@ struct StatusChip: View {
     @Environment(\.term) private var term
     let text: String
     let color: Color
+    var dot = true
 
     var body: some View {
         HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 6, height: 6)
+            if dot { Circle().fill(color).frame(width: 6, height: 6) }
             Text(text).font(term.font(12)).foregroundColor(color).lineLimit(1)
         }
         .padding(.horizontal, 9).padding(.vertical, 2)
@@ -413,6 +460,8 @@ struct ReorderableList<Item, Row: View>: View {
                                 .onEnded { _ in dragging = nil; offset = 0; lastTranslation = 0 }
                         )
                         .accessibilityLabel("Reorder \(nameOf(item))")
+                        .accessibilityAction(named: "Move up") { onMove(index, -1) }
+                        .accessibilityAction(named: "Move down") { onMove(index, 1) }
                     row(item)
                 }
                 .frame(height: rowHeight)
@@ -420,9 +469,6 @@ struct ReorderableList<Item, Row: View>: View {
                 .overlay(dragging == k ? term.buttonShape.strokeBorder(term.primary, lineWidth: 1) : nil)
                 .offset(y: dragging == k ? offset : 0)
                 .zIndex(dragging == k ? 1 : 0)
-                .accessibilityElement(children: .contain)
-                .accessibilityAction(named: "Move up") { onMove(index, -1) }
-                .accessibilityAction(named: "Move down") { onMove(index, 1) }
             }
         }
     }
@@ -438,15 +484,18 @@ private struct KeyedRow<T>: Identifiable {
 }
 
 /// A themed sheet with a title, content and buttons at the bottom (Android's AlertDialog).
+/// A themed dialog over the whole screen (Android's AlertDialog): a tap beside it or VoiceOver's escape gesture runs
+/// `onDismiss`, and VoiceOver stays inside it while it is open.
 struct Dialog<Content: View, Buttons: View>: View {
     @Environment(\.term) private var term
     let title: String
+    let onDismiss: () -> Void
     @ViewBuilder var content: () -> Content
     @ViewBuilder var buttons: () -> Buttons
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.55).ignoresSafeArea()
+            Color.black.opacity(0.55).ignoresSafeArea().onTapGesture(perform: onDismiss).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 14) {
                 Text(title).font(term.font(19, bold: true)).foregroundColor(term.text).accessibilityAddTraits(.isHeader)
                 content()
@@ -458,34 +507,60 @@ struct Dialog<Content: View, Buttons: View>: View {
             .padding(20)
             .background(term.controlShape.fill(term.surface))
             .overlay(term.controlShape.strokeBorder(term.paneBorder, lineWidth: term.borderWidth))
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape, onDismiss)
             .padding(24)
         }
     }
 }
 
+/// Asks before a custom page goes (from the menu's Edit and from the page's own editor).
+struct DeletePageDialog: View {
+    @Environment(\.term) private var term
+    let title: String
+    let onDelete: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        Dialog(title: "Delete \"\(title)\"?", onDismiss: onCancel) {
+            TText("Devices are not affected.", color: term.dim)
+        } buttons: {
+            TButton(kind: .text, action: onCancel) { Text("Cancel") }
+            TButton(kind: .text, action: onDelete) { Text("Delete").foregroundColor(term.warn) }
+        }
+    }
+}
+
 /// A text field in the style (Android's OutlinedTextField with a label).
+/// A text field in the style (Android's OutlinedTextField with a label). `error` marks the text as invalid, in words.
 struct TField: View {
     @Environment(\.term) private var term
     let label: String
     @Binding var text: String
+    var placeholder = ""
     var secure = false
     var keyboard: UIKeyboardType = .default
+    var capitalization: TextInputAutocapitalization?
+    var error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(term.font(12)).foregroundColor(term.dim)
             Group {
-                if secure { SecureField("", text: $text) } else { TextField("", text: $text) }
+                if secure { SecureField(placeholder, text: $text) } else { TextField(placeholder, text: $text) }
             }
             .font(term.font(16))
             .foregroundColor(term.text)
+            .tint(term.primary)
             .keyboardType(keyboard)
-            .textInputAutocapitalization(keyboard == .default ? .sentences : .never)
-            .autocorrectionDisabled(keyboard != .default)
+            .textInputAutocapitalization(capitalization ?? (keyboard == .default ? .sentences : .never))
+            .autocorrectionDisabled(keyboard != .default || capitalization != nil)
             .padding(.horizontal, 12).frame(minHeight: 48)
             .background(term.buttonShape.fill(term.bg))
-            .overlay(term.buttonShape.strokeBorder(term.border, lineWidth: 1))
+            .overlay(term.buttonShape.strokeBorder(error == nil ? term.border : term.warn, lineWidth: 1))
             .accessibilityLabel(label)
+            if let error { Text(error).font(term.font(12)).foregroundColor(term.warn) }
         }
     }
 }
@@ -500,7 +575,7 @@ struct RenameDialog: View {
     @State private var name = ""
 
     var body: some View {
-        Dialog(title: "Rename") {
+        Dialog(title: "Rename", onDismiss: onDismiss) {
             TField(label: "Name", text: $name)
         } buttons: {
             TButton(kind: .text, action: { onSave("") }) { Text("Default (\(defaultName))") }
@@ -546,30 +621,6 @@ struct TToggle: View {
     }
 }
 
-/// A row of choices, one selected (Android's segmented buttons / radio chips).
-struct Choice<T: Hashable>: View {
-    @Environment(\.term) private var term
-    let options: [(T, String)]
-    let selected: T
-    let onSelect: (T) -> Void
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ForEach(options, id: \.0) { value, label in
-                let on = value == selected
-                Button { onSelect(value) } label: {
-                    Text(label).font(term.font(14, bold: on)).foregroundColor(on ? term.bg : term.text)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(term.buttonShape.fill(on ? term.primary : Color.clear))
-                        .overlay(term.buttonShape.strokeBorder(on ? term.primary : term.border, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-    }
-}
-
 /// The output icons, drawn from path data (generated from Android's ui/Icons.kt).
 struct OutputIconView: View {
     let icon: OutputIcon
@@ -581,5 +632,180 @@ struct OutputIconView: View {
             .stroke(color, style: StrokeStyle(lineWidth: 2 * size / 24, lineCap: .round, lineJoin: .round))
             .frame(width: size, height: size)
             .accessibilityHidden(true)
+    }
+}
+
+// MARK: - swiping between pages (the remote's pad pages, a custom page's sections)
+
+/// Pages side by side; a sideways swipe moves to the next one (resisting at the ends). While a swipe runs, keys on the
+/// pages hear it (`PageDragState`) and send nothing. `page` is the one shown.
+struct SwipePager<Page: View>: View {
+    @EnvironmentObject private var drag: PageDragState
+    let count: Int
+    @Binding var page: Int
+    var spacing: CGFloat = 0
+    @ViewBuilder let content: (Int) -> Page
+    @State private var dragX: CGFloat = 0
+    @State private var swiping = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let shown = min(max(page, 0), count - 1)
+            HStack(spacing: spacing) {
+                ForEach(0..<count, id: \.self) { i in
+                    content(i).frame(width: width, height: proxy.size.height).accessibilityHidden(i != shown)
+                }
+            }
+            .environment(\.swipeable, true)
+            .offset(x: -CGFloat(shown) * (width + spacing) + dragX)
+            .frame(width: width, height: proxy.size.height, alignment: .leading)
+            .clipped()
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { value in
+                        if !swiping {
+                            guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                            swiping = true
+                            drag.dragging = true
+                        }
+                        var x = value.translation.width
+                        if (shown == 0 && x > 0) || (shown == count - 1 && x < 0) { x /= 3 } // pull harder at the ends
+                        dragX = x
+                    }
+                    .onEnded { value in
+                        defer {
+                            swiping = false
+                            drag.dragging = false
+                        }
+                        guard swiping else { return }
+                        var target = shown
+                        if value.translation.width < -width * 0.2 || value.predictedEndTranslation.width < -width * 0.5 { target += 1 }
+                        if value.translation.width > width * 0.2 || value.predictedEndTranslation.width > width * 0.5 { target -= 1 }
+                        withAnimation(.easeOut(duration: 0.22)) {
+                            page = min(max(target, 0), count - 1)
+                            dragX = 0
+                        }
+                    }
+            )
+        }
+    }
+}
+
+/// tv-remote's pager dots: one per page, the current one a longer bar. Tapping a dot goes to that page. On a flag
+/// palette the other dots take the flag's colours.
+struct PagerDots: View {
+    @Environment(\.term) private var term
+    let count: Int
+    @Binding var page: Int
+    /// What VoiceOver calls page `i` ("Numbers", "Section 2").
+    let label: (Int) -> String
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(0..<count, id: \.self) { i in
+                let selected = i == page
+                Button {
+                    withAnimation(.easeOut(duration: 0.22)) { page = i }
+                } label: {
+                    (term.crt ? AnyShape(Rectangle()) : AnyShape(Capsule()))
+                        .fill(selected ? term.primary : term.palette.stripes != nil ? term.accent(i) : term.border)
+                        .frame(width: selected ? 22 : 8, height: 8)
+                        .frame(width: 36, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(label(i)), page \(i + 1) of \(count)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("dot-\(i)")
+            }
+        }
+        .frame(height: 24)
+        .animation(.easeOut(duration: 0.2), value: page)
+    }
+}
+
+// MARK: - the shapes of the remote's controls (shared by the TV remote and the IR pages)
+
+/// The arrows of a D-pad; the raw value is the glyph's name.
+enum PadDirection: String, CaseIterable { case up, down, left, right }
+
+/// The four arrows and OK as a cross of square keys (CRT) or inside a round dial (glass), as big as the space allows.
+/// `arrow` and `ok` draw the keys at the size they get: tv-remote's TV keys or IR keys.
+struct DirectionPad<Arrow: View, Ok: View>: View {
+    @Environment(\.term) private var term
+    @ViewBuilder let arrow: (PadDirection, CGFloat) -> Arrow
+    @ViewBuilder let ok: (CGFloat) -> Ok
+
+    var body: some View {
+        GeometryReader { proxy in
+            if term.crt {
+                let cell = max(40, min(92, (proxy.size.height - 12) / 3, (proxy.size.width - 12) / 3))
+                VStack(spacing: 6) {
+                    arrow(.up, cell)
+                    HStack(spacing: 6) { arrow(.left, cell); ok(cell); arrow(.right, cell) }
+                    arrow(.down, cell)
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+            } else {
+                // 272 pt when there is room (the glow around the ring needs a little air), smaller otherwise.
+                let dial = max(120, min(272, proxy.size.height - 16, proxy.size.width - 16))
+                let s = dial / 272
+                ZStack {
+                    DialFace(size: dial)
+                    arrow(.up, 64 * s).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 10 * s)
+                    arrow(.down, 64 * s).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 10 * s)
+                    arrow(.left, 64 * s).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.leading, 10 * s)
+                    arrow(.right, 64 * s).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).padding(.trailing, 10 * s)
+                    ok(100 * s)
+                }
+                .frame(width: dial, height: dial)
+                .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            }
+        }
+    }
+}
+
+/// The glass dial's face: soft glow, the ring fading between the two accents (or through a flag's colours), a dark face.
+private struct DialFace: View {
+    @Environment(\.term) private var term
+    let size: CGFloat
+
+    var body: some View {
+        let stripes = term.palette.stripes ?? []
+        let colours: [UInt32] = stripes.count >= 2 ? stripes + [stripes[0]] : [term.palette.primary, term.palette.action, term.palette.primary]
+        ZStack {
+            Circle().stroke(term.action.opacity(0.10), lineWidth: 16).padding(-2)
+            Circle().stroke(term.primary.opacity(0.10), lineWidth: 8).padding(2)
+            Circle().fill(RadialGradient(colors: [term.surface, term.bg], center: .center, startRadius: 0, endRadius: size / 2)).padding(2)
+            Circle().strokeBorder(AngularGradient(colors: colours.map { Color(hex: $0) }, center: .center), lineWidth: 4).padding(2)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// tv-remote's rocker: a key on top, a label, a key below; square keys in a column (CRT) or round keys in one tall
+/// pane (glass). `key` draws the keys at the height and shape they get.
+struct RockerFrame<Key: View>: View {
+    @Environment(\.term) private var term
+    let title: String
+    let width: CGFloat
+    let height: CGFloat
+    @ViewBuilder let key: (_ top: Bool, _ height: CGFloat, _ shape: KeyShape?) -> Key
+
+    var body: some View {
+        let keyHeight = (height - 40) / 2
+        VStack(spacing: 0) {
+            key(true, term.crt ? keyHeight : keyHeight - 8, term.crt ? nil : KeyShape(radius: width / 2))
+            Spacer(minLength: 0)
+            Text(term.crt ? title.uppercased() : title).font(term.font(term.crt ? 14 : 12)).foregroundColor(term.dim).lineLimit(1)
+            Spacer(minLength: 0)
+            key(false, term.crt ? keyHeight : keyHeight - 8, term.crt ? nil : KeyShape(radius: width / 2))
+        }
+        .padding(term.crt ? 0 : 8)
+        .frame(width: width, height: height)
+        .background(term.crt ? nil : KeyShape(radius: width / 2).fill(term.surface))
+        .overlay(term.crt ? nil : KeyShape(radius: width / 2).strokeBorder(term.paneBorder, lineWidth: term.borderWidth))
     }
 }

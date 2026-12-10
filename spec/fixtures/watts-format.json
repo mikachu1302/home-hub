@@ -1,0 +1,40 @@
+{
+  "description": "Power draw in watts -> the label the UI shows: whole numbers below 10000 without decimals, everything else rounded to tenths (half a tenth up, the same on every platform). `input` is the number as JSON text.",
+  "cases": [
+    {
+      "name": "Zero",
+      "input": 0,
+      "expected": "0 W"
+    },
+    {
+      "name": "Whole number",
+      "input": 12,
+      "expected": "12 W"
+    },
+    {
+      "name": "One decimal",
+      "input": 7.6,
+      "expected": "7.6 W"
+    },
+    {
+      "name": "Rounded to tenths",
+      "input": 31.24,
+      "expected": "31.2 W"
+    },
+    {
+      "name": "A half tenth rounds up",
+      "input": 0.25,
+      "expected": "0.3 W"
+    },
+    {
+      "name": "Negative (a meter's noise)",
+      "input": -0.4,
+      "expected": "-0.4 W"
+    },
+    {
+      "name": "Large whole numbers keep a decimal",
+      "input": 12000,
+      "expected": "12000.0 W"
+    }
+  ]
+}

@@ -48,7 +48,7 @@ struct SwitchesScreen: View {
                     if vm.allUnreachable { ConnectionProblem(onRetry: vm.retryNow) }
                     if outputs.isEmpty {
                         TText("No devices yet. Find them on the home Wi-Fi first.")
-                        TButton(action: { vm.openSettings("Devices", from: .switches) }) { Text("Find devices") }
+                        TButton(action: { vm.open(.settings) }) { Text("Find devices") }
                     } else {
                         HStack(spacing: 8) {
                             FilterChipView(label: "By room", selected: vm.switchView == .rooms) { vm.showView(.rooms) }
@@ -86,6 +86,8 @@ struct SwitchesScreen: View {
             }
         }
         .modifier(PollDevices(withConfig: true))
+        .backHandler(enabled: arranging) { arranging = false }
+        .backHandler(enabled: editing != nil) { editing = nil }
     }
 }
 
@@ -151,7 +153,7 @@ private struct OutputCard: View {
                     .overlay(iconShape.strokeBorder(on ? term.primary : term.border, lineWidth: 1))
                 Spacer()
                 Text(term.crt ? state.uppercased() : state).font(term.font(term.crt ? 18 : 14, bold: !term.crt))
-                    .foregroundColor(on ? term.primary : term.dim).glowIf(on && term.crt, term.primary)
+                    .foregroundColor(on ? term.primary : term.dim).textGlow(term.primary, on: on && term.crt)
             }
             // Every card the same height: the name always takes two lines, the detail line is always there.
             Text(o.name + "\n").font(term.font(term.crt ? 18 : 15, bold: !term.crt)).foregroundColor(term.text).lineLimit(2)
@@ -224,7 +226,7 @@ struct OutputRow: View {
             KeyButton(description: "\(o.name): \(!known ? "state unknown" : on ? "on" : "off"). Tap to switch.", width: 84, height: Dimens.buttonHeight + 4,
                       active: on, shape: term.crt ? nil : KeyShape(radius: 26), identifier: "switch-" + o.name, onClick: onToggle) { color in
                 Text(term.crt ? label.uppercased() : label).font(term.font(term.crt ? 20 : 16, bold: !term.crt)).foregroundColor(color)
-                    .glowIf(on && term.crt, color)
+                    .textGlow(color, on: on && term.crt)
             }
             .disabled(o.busy || !o.reachable)
         }
@@ -251,21 +253,35 @@ private struct ConnectionProblem: View {
 }
 
 /// Name, room, icon and timers of one output (Android's bottom sheet).
+/// Name, room, icon and timers of one output (Android's bottom sheet). Everything is read once, when it opens: timers
+/// that arrive later keep showing "not loaded" rather than defaults that Save would write to the device.
 private struct TimerSheet: View {
     @Environment(\.term) private var term
     let o: OutputUi
     let rooms: [String]
     let onDismiss: () -> Void
     let onSave: (String, String, OutputIcon, SwitchConfig?) -> Void
+    private let start: SwitchConfig?
 
-    @State private var name = ""
-    @State private var room = ""
-    @State private var icon: OutputIcon = .generic
-    @State private var autoOff = false
-    @State private var offDelay: Double = 420
-    @State private var autoOn = false
-    @State private var onDelay: Double = 60
-    @State private var loaded = false
+    @State private var name: String
+    @State private var room: String
+    @State private var icon: OutputIcon
+    @State private var autoOff: Bool
+    @State private var offDelay: Double
+    @State private var autoOn: Bool
+    @State private var onDelay: Double
+
+    init(o: OutputUi, rooms: [String], onDismiss: @escaping () -> Void, onSave: @escaping (String, String, OutputIcon, SwitchConfig?) -> Void) {
+        self.o = o; self.rooms = rooms; self.onDismiss = onDismiss; self.onSave = onSave
+        start = o.config
+        _name = State(initialValue: o.name)
+        _room = State(initialValue: o.room)
+        _icon = State(initialValue: o.icon)
+        _autoOff = State(initialValue: o.config?.autoOff ?? false)
+        _offDelay = State(initialValue: o.config?.autoOffDelay ?? 420)
+        _autoOn = State(initialValue: o.config?.autoOn ?? false)
+        _onDelay = State(initialValue: o.config?.autoOnDelay ?? 60)
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -277,7 +293,7 @@ private struct TimerSheet: View {
                     RoomPicker(room: $room, rooms: rooms)
                     IconPicker(icon: $icon)
                     Divider().background(term.border)
-                    if o.config == nil {
+                    if start == nil {
                         TText("Timers not loaded yet (device not reachable).", color: term.dim)
                     } else {
                         TimerBlock(title: "Auto-off", explanation: "Turns off this long after it was switched on", enabled: $autoOff, delay: $offDelay)
@@ -288,10 +304,10 @@ private struct TimerSheet: View {
                     HStack(spacing: Dimens.gap) {
                         TButton(kind: .outlined, action: onDismiss) { Text("Cancel").frame(maxWidth: .infinity, minHeight: 44) }
                         TButton(action: {
-                            var config = o.config
+                            var config = start
                             config?.autoOff = autoOff; config?.autoOffDelay = offDelay; config?.autoOn = autoOn; config?.autoOnDelay = onDelay
                             onSave(name, room, icon, config)
-                        }) { Text(o.config == nil ? "Save name" : "Save").frame(maxWidth: .infinity, minHeight: 44) }
+                        }) { Text(start == nil ? "Save name" : "Save").frame(maxWidth: .infinity, minHeight: 44) }
                             .accessibilityIdentifier("save-output")
                     }
                 }
@@ -300,12 +316,9 @@ private struct TimerSheet: View {
             .frame(maxHeight: 640)
             .background(KeyShape(radius: term.crt ? 0 : 24).fill(term.surface).ignoresSafeArea())
             .overlay(KeyShape(radius: term.crt ? 0 : 24).strokeBorder(term.paneBorder, lineWidth: term.borderWidth).ignoresSafeArea())
-        }
-        .onAppear {
-            guard !loaded else { return }
-            loaded = true
-            name = o.name; room = o.room; icon = o.icon
-            if let c = o.config { autoOff = c.autoOff; offDelay = c.autoOffDelay; autoOn = c.autoOn; onDelay = c.autoOnDelay }
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape, onDismiss)
         }
     }
 }
@@ -316,8 +329,15 @@ private struct TimerBlock: View {
     let explanation: String
     @Binding var enabled: Bool
     @Binding var delay: Double
-    @State private var custom = false
+    @State private var custom: Bool
     @State private var minutes = ""
+
+    init(title: String, explanation: String, enabled: Binding<Bool>, delay: Binding<Double>) {
+        self.title = title; self.explanation = explanation; _enabled = enabled; _delay = delay
+        _custom = State(initialValue: !delayPresets.contains(delay.wrappedValue))
+        let m = delay.wrappedValue / 60
+        _minutes = State(initialValue: m == m.rounded() ? String(Int(m)) : String(format: "%.1f", m))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -342,7 +362,6 @@ private struct TimerBlock: View {
                 }
             }
         }
-        .onAppear { custom = !delayPresets.contains(delay) }
     }
 }
 
@@ -351,7 +370,14 @@ private struct RoomPicker: View {
     @Environment(\.term) private var term
     @Binding var room: String
     let rooms: [String]
-    @State private var typing = false
+    @State private var typing: Bool
+
+    init(room: Binding<String>, rooms: [String]) {
+        _room = room
+        self.rooms = rooms
+        let r = room.wrappedValue.trimmingCharacters(in: .whitespaces)
+        _typing = State(initialValue: !r.isEmpty && !rooms.contains { $0.lowercased() == r.lowercased() })
+    }
 
     var body: some View {
         let trimmed = room.trimmingCharacters(in: .whitespaces)
@@ -367,7 +393,6 @@ private struct RoomPicker: View {
             }
             if typing { TField(label: "New room", text: $room) }
         }
-        .onAppear { typing = !trimmed.isEmpty && !known }
     }
 }
 

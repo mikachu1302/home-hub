@@ -12,22 +12,41 @@ struct CustomPageScreen: View {
     @State private var editing: Bool?
     /// The section on screen; the editor opens at it and the page returns to it after editing.
     @State private var shown = 0
+    @State private var dialog: PageDialog?
+    @State private var editor: PageEditor?
+
+    private enum PageDialog { case removeSection, deletePage }
+
+    /// What the editor's full-screen picker shows. One cover for both, so "add an action" can go on to its steps.
+    private enum PageEditor: Identifiable {
+        case addBlock, steps(actionId: String)
+        var id: String { "editor" }
+    }
 
     var body: some View {
         if let page = vm.page {
-            content(page)
-                .environmentObject(pageDrag)
-                .onAppear { if editing == nil { editing = page.blocks.isEmpty || (Demo.enabled && Demo.editing) } }
-                .onChange(of: editing) { vm.pageEditing = $0 == true }
-                .onDisappear { vm.pageEditing = false }
+            let index = min(max(shown, 0), page.sections.count - 1)
+            ZStack {
+                content(page, index)
+                dialogView(page, index)
+            }
+            .environmentObject(pageDrag)
+            .fullScreenCover(item: $editor) { e in
+                editorView(e, page, index).themed(term).environmentObject(vm)
+            }
+            .backHandler(enabled: isEditing(page)) { editing = false }
+            .onAppear { if editing == nil { editing = page.blocks.isEmpty || (Demo.enabled && Demo.editing) } }
+            .onChange(of: editing) { vm.pageEditing = $0 == true }
+            .onDisappear { vm.pageEditing = false }
         } else {
             Color.clear.onAppear { vm.back() }
         }
     }
 
-    @ViewBuilder private func content(_ page: CustomPage) -> some View {
-        let isEditing = editing ?? page.blocks.isEmpty
-        let kinds = Set(page.blocks.map(\.kind))
+    private func isEditing(_ page: CustomPage) -> Bool { editing ?? page.blocks.isEmpty }
+
+    @ViewBuilder private func content(_ page: CustomPage, _ index: Int) -> some View {
+        let isEditing = isEditing(page)
         let hasIr = page.blocks.contains { $0.kind != .switchOutput && $0.kind != .action && !$0.kind.androidTv }
         let hasAtv = page.blocks.contains { $0.kind.androidTv }
         // Actions need the bridge or the stick only for their steps of that kind.
@@ -35,8 +54,8 @@ struct CustomPageScreen: View {
         let needsBridge = hasIr || actionSteps.contains(.ir)
         let needsStick = hasAtv || actionSteps.contains(.stickOn) || actionSteps.contains(.stickOff)
         let ready = !vm.irBridge.isEmpty
-        let header = PageHeader(page.title, status: isEditing ? nil : status(page, hasIr: hasIr, hasAtv: hasAtv, ready: ready).0,
-                                statusColor: status(page, hasIr: hasIr, hasAtv: hasAtv, ready: ready).1) {
+        let line = isEditing ? (nil, nil) : status(page, hasIr: hasIr, hasAtv: hasAtv, ready: ready)
+        let header = PageHeader(page.title, status: line.0, statusColor: line.1) {
             HeaderTextKey(description: isEditing ? "Done editing" : "Edit this page", text: isEditing ? "Done" : "Edit") { editing = !isEditing }
         }
         Group {
@@ -45,10 +64,12 @@ struct CustomPageScreen: View {
                     VStack(alignment: .leading, spacing: 14) {
                         header
                         if isEditing {
-                            EditPage(page: page, current: $shown)
+                            EditPage(page: page, index: index, select: { shown = $0 }, onAddBlock: { editor = .addBlock },
+                                     onSteps: { editor = .steps(actionId: $0) }, onRemoveSection: { dialog = .removeSection },
+                                     onDelete: { dialog = .deletePage })
                         } else {
                             notices(needsBridge: needsBridge, needsStick: needsStick, hasAtv: hasAtv, hasIr: hasIr, ready: ready)
-                            ForEach(Array(page.blocks.enumerated()), id: \.offset) { _, b in BlockView(block: b) }
+                            blockList(page.blocks)
                         }
                     }
                     .padding(.init(top: Dimens.topPadding, leading: 16, bottom: 32, trailing: 16))
@@ -57,12 +78,23 @@ struct CustomPageScreen: View {
                 VStack(spacing: 10) {
                     header
                     notices(needsBridge: needsBridge, needsStick: needsStick, hasAtv: hasAtv, hasIr: hasIr, ready: ready)
-                    SectionPager(sections: page.sections, shown: $shown)
+                    SwipePager(count: page.sections.count, page: $shown, spacing: 16) { i in
+                        ScrollView { blockList(page.sections[i].blocks).padding(.top, 4).padding(.bottom, 8) }
+                    }
+                    PagerDots(count: page.sections.count, page: $shown) { "Section \($0 + 1)" }
                 }
                 .padding(.init(top: Dimens.topPadding, leading: 16, bottom: 16, trailing: 16))
             }
         }
-        .modifier(PageConnections(switches: kinds.contains(.switchOutput), stick: needsStick && !isEditing))
+        // Switch blocks are polled; the stick stays connected while the page shows its blocks or steps.
+        .modifier(PollDevices(enabled: page.blocks.contains { $0.kind == .switchOutput }, withConfig: false))
+        .modifier(ConnectWhileVisible(enabled: needsStick && !isEditing))
+    }
+
+    private func blockList(_ blocks: [Block]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, b in BlockView(block: b) }
+        }
     }
 
     /// An action's progress or result first; then IR blocks: the last key's fate; only Android TV blocks: the stick.
@@ -92,100 +124,53 @@ struct CustomPageScreen: View {
             if tvVm.link == .pinChanged { Notice(text: "The stick's certificate changed: pair again on the Android TV page.") }
         }
     }
-}
 
-/// Polls the page's switches, and keeps the stick connected while the page shows Android TV blocks or stick steps.
-private struct PageConnections: ViewModifier {
-    let switches: Bool
-    let stick: Bool
+    // MARK: editing: dialogs and pickers over the whole screen
 
-    func body(content: Content) -> some View {
-        if switches && stick {
-            content.modifier(PollDevices(withConfig: false)).modifier(ConnectWhileVisible())
-        } else if switches {
-            content.modifier(PollDevices(withConfig: false))
-        } else if stick {
-            content.modifier(ConnectWhileVisible())
-        } else {
-            content
+    private func setSection(_ page: CustomPage, _ index: Int, _ section: PageSection) {
+        var p = page
+        p.sections[index] = section
+        vm.updatePage(p)
+    }
+
+    private func removeSection(_ page: CustomPage, _ index: Int) {
+        var p = page
+        p.sections.remove(at: index)
+        vm.updatePage(p)
+        shown = max(index - 1, 0)
+    }
+
+    @ViewBuilder private func dialogView(_ page: CustomPage, _ index: Int) -> some View {
+        switch dialog {
+        case .removeSection:
+            Dialog(title: "Remove section \(index + 1)?", onDismiss: { dialog = nil }) {
+                TText("Its \(page.sections[index].blocks.count) blocks go with it.", color: term.dim)
+            } buttons: {
+                TButton(kind: .text, action: { dialog = nil }) { Text("Cancel") }
+                TButton(kind: .text, action: { dialog = nil; removeSection(page, index) }) { Text("Remove").foregroundColor(term.warn) }
+            }
+        case .deletePage:
+            DeletePageDialog(title: page.title, onDelete: { dialog = nil; vm.deletePage(page.id) }, onCancel: { dialog = nil })
+        case nil:
+            EmptyView()
         }
     }
-}
 
-/// The sections side by side; a swipe moves between them (a touch that starts a swipe presses no key), dots below.
-private struct SectionPager: View {
-    @EnvironmentObject private var pageDrag: PageDragState
-    @Environment(\.term) private var term
-    let sections: [PageSection]
-    @Binding var shown: Int
-    @State private var dragX: CGFloat = 0
-    @State private var swiping = false
-
-    var body: some View {
-        let count = sections.count
-        let page = min(max(shown, 0), count - 1)
-        VStack(spacing: 6) {
-            GeometryReader { proxy in
-                let width = proxy.size.width + 16
-                HStack(spacing: 16) {
-                    ForEach(Array(sections.enumerated()), id: \.offset) { i, section in
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 14) {
-                                ForEach(Array(section.blocks.enumerated()), id: \.offset) { _, b in BlockView(block: b) }
-                            }
-                            .padding(.top, 4).padding(.bottom, 8)
-                        }
-                        .frame(width: proxy.size.width, height: proxy.size.height)
-                        .accessibilityHidden(i != page)
-                    }
-                }
-                .environment(\.swipeable, true)
-                .offset(x: -CGFloat(page) * width + dragX)
-                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
-                .clipped()
-                .contentShape(Rectangle())
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 8)
-                        .onChanged { value in
-                            if !swiping {
-                                guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                                swiping = true
-                                pageDrag.dragging = true
-                            }
-                            var x = value.translation.width
-                            if (page == 0 && x > 0) || (page == count - 1 && x < 0) { x /= 3 }
-                            dragX = x
-                        }
-                        .onEnded { value in
-                            defer { swiping = false; pageDrag.dragging = false }
-                            guard swiping else { return }
-                            var target = page
-                            if value.translation.width < -proxy.size.width * 0.2 || value.predictedEndTranslation.width < -proxy.size.width * 0.5 { target += 1 }
-                            if value.translation.width > proxy.size.width * 0.2 || value.predictedEndTranslation.width > proxy.size.width * 0.5 { target -= 1 }
-                            withAnimation(.easeOut(duration: 0.22)) {
-                                shown = min(max(target, 0), count - 1)
-                                dragX = 0
-                            }
-                        }
-                )
+    @ViewBuilder private func editorView(_ e: PageEditor, _ page: CustomPage, _ index: Int) -> some View {
+        let section = page.sections[index]
+        switch e {
+        case .addBlock:
+            AddBlockDialog(section: section, onAdd: { block in
+                setSection(page, index, PageSection(section.blocks + [block]))
+                // A new action opens its steps at once; anything else closes the picker.
+                editor = block.action.map { .steps(actionId: $0.id) }
+            }, onDismiss: { editor = nil })
+        case .steps(let id):
+            if let action = section.blocks.first(where: { $0.action?.id == id })?.action {
+                ActionEditor(action: action, onChange: { a in
+                    setSection(page, index, PageSection(section.blocks.map { $0.action?.id == a.id ? Block(.action, action: a) : $0 }))
+                }, onDone: { editor = nil })
             }
-            // tv-remote's dots: one per section, the current one a longer bar.
-            HStack(spacing: 2) {
-                ForEach(0..<count, id: \.self) { i in
-                    let selected = i == page
-                    Button { withAnimation(.easeOut(duration: 0.22)) { shown = i } } label: {
-                        (term.crt ? AnyShape(Rectangle()) : AnyShape(Capsule()))
-                            .fill(selected ? term.primary : term.palette.stripes != nil ? term.accent(i) : term.border)
-                            .frame(width: selected ? 22 : 8, height: 8)
-                            .frame(width: 36, height: 24)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Section \(i + 1) of \(count)")
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-            }
-            .frame(height: 24)
         }
     }
 }
@@ -213,7 +198,7 @@ struct BlockView: View {
                 let label = block.kind.title.components(separatedBy: " · ").first ?? block.kind.title
                 TText(term.crt ? label.uppercased() : label, size: 12, color: term.dim)
                 if block.kind.androidTv {
-                    AndroidTvBlock(kind: block.kind, onAddApp: { vm.openSettings("App shortcuts", from: .page) })
+                    AndroidTvBlock(kind: block.kind, onAddApp: { vm.openSettings(.apps, from: .page) })
                 } else {
                     irBlock(gap).disabled(vm.irBridge.isEmpty)
                 }
@@ -225,9 +210,9 @@ struct BlockView: View {
         switch block.kind {
         case .ampVolume:
             HStack(spacing: gap) {
-                repeatKey(AmpKeys.volumeDown, "−")
+                IrRepeatKey(key: AmpKeys.volumeDown, text: "−")
                 IrKeyButton(key: AmpKeys.mute, crtText: "MUTE", glyph: "speaker-off", height: 64)
-                repeatKey(AmpKeys.volumeUp, "+")
+                IrRepeatKey(key: AmpKeys.volumeUp, text: "+")
             }
         case .ampKeys:
             HStack(spacing: gap) {
@@ -236,12 +221,12 @@ struct BlockView: View {
                 IrKeyButton(key: AmpKeys.inputNext, crtText: "INPUT ›", glyph: nil, height: 60, glassText: "Input ›").frame(maxWidth: .infinity)
             }
         case .tvIrPad:
-            DPad { key, repeated in vm.press(key, repeated: repeated) }.frame(height: 250)
+            IrDirectionPad().frame(height: 250)
             HStack(spacing: gap) { IrClusterKey(key: TvIrKeys.back, crtText: "BACK", glyph: "back") }
         case .tvIrKeys:
             HStack(spacing: gap) {
                 IrClusterKey(key: TvIrKeys.power, crtText: "PWR", glyph: "power")
-                IrClusterKey(key: TvIrKeys.source, crtText: "SOURCE", glyph: nil)
+                IrClusterKey(key: TvIrKeys.source, crtText: "SOURCE", glyph: nil, glassText: "Source")
                 IrClusterKey(key: TvIrKeys.mute, crtText: "MUTE", glyph: "speaker-off")
             }
         case .tvIrVolume:
@@ -257,14 +242,6 @@ struct BlockView: View {
             }
         default:
             EmptyView()
-        }
-    }
-
-    /// A volume key that repeats while held (tv-remote's rocker keys, side by side).
-    private func repeatKey(_ key: IrKey, _ text: String) -> some View {
-        KeyButton(description: key.label, height: 64, repeats: true, repeatEvery: irRepeatMs, look: .primary, shape: term.crt ? nil : .round,
-                  identifier: "ir-" + key.bridgeName, onPress: { vm.press(key, repeated: $0) }) { color in
-            Text(text).font(term.font(32, bold: true)).foregroundColor(color)
         }
     }
 }
@@ -293,20 +270,28 @@ private struct ActionKey: View {
 
 // MARK: - editing
 
+/// The page's name, its sections (one tab each) and the blocks of the section chosen. The pickers and dialogs are
+/// drawn by `CustomPageScreen`, over the whole screen.
 private struct EditPage: View {
     @EnvironmentObject private var vm: HomeModel
     @Environment(\.term) private var term
     let page: CustomPage
-    @Binding var current: Int
-    @State private var title = ""
-    @State private var adding = false
-    @State private var deleting = false
-    @State private var removingSection = false
-    /// The action whose steps are being edited (its id).
-    @State private var editingAction: String?
+    let index: Int
+    let select: (Int) -> Void
+    let onAddBlock: () -> Void
+    let onSteps: (String) -> Void
+    let onRemoveSection: () -> Void
+    let onDelete: () -> Void
+    @State private var title: String
+
+    init(page: CustomPage, index: Int, select: @escaping (Int) -> Void, onAddBlock: @escaping () -> Void, onSteps: @escaping (String) -> Void,
+         onRemoveSection: @escaping () -> Void, onDelete: @escaping () -> Void) {
+        self.page = page; self.index = index; self.select = select; self.onAddBlock = onAddBlock; self.onSteps = onSteps
+        self.onRemoveSection = onRemoveSection; self.onDelete = onDelete
+        _title = State(initialValue: page.title)
+    }
 
     var body: some View {
-        let index = min(max(current, 0), page.sections.count - 1)
         let section = page.sections[index]
         VStack(alignment: .leading, spacing: 14) {
             TField(label: "Name", text: Binding(get: { title }, set: { t in
@@ -318,92 +303,52 @@ private struct EditPage: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(0..<page.sections.count, id: \.self) { i in
-                        FilterChipView(label: page.sections.count == 1 ? "Page" : "Section \(i + 1)", selected: i == index) { current = i }
+                        FilterChipView(label: page.sections.count == 1 ? "Page" : "Section \(i + 1)", selected: i == index) { select(i) }
                     }
                     TButton(kind: .text, action: {
                         var p = page
                         p.sections.append(PageSection())
                         vm.updatePage(p)
-                        current = page.sections.count
+                        select(page.sections.count)
                     }) { Text("+ Section") }
                 }
             }
             if page.sections.count > 1 {
+                // Next to the tabs, where the section is chosen.
                 HStack {
                     TText("Swipe between sections on the page.", size: 12, color: term.dim).frame(maxWidth: .infinity, alignment: .leading)
-                    TButton(kind: .text, action: { if section.blocks.isEmpty { removeSection(index) } else { removingSection = true } }) {
-                        Text("Remove section \(index + 1)").foregroundColor(term.warn)
-                    }
+                    TButton(kind: .text, action: {
+                        if section.blocks.isEmpty {
+                            var p = page
+                            p.sections.remove(at: index)
+                            vm.updatePage(p)
+                            select(max(index - 1, 0))
+                        } else {
+                            onRemoveSection()
+                        }
+                    }) { Text("Remove section \(index + 1)").foregroundColor(term.warn) }
                 }
             }
             if section.blocks.isEmpty {
                 TText("No blocks yet.", size: 13, color: term.dim)
             } else {
                 ReorderableList(items: section.blocks, keyOf: { $0.kind.id + "/" + $0.output + "/" + ($0.action?.id ?? "") }, nameOf: blockName,
-                                onMove: { from, delta in setSection(index, PageSection(moved(section.blocks, from, delta))) }) { block in
+                                onMove: { from, delta in setBlocks(moved(section.blocks, from, delta)) }) { block in
                     TText(blockName(block), size: 15).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    if let a = block.action { TButton(kind: .text, action: { editingAction = a.id }) { Text("Steps") } }
-                    TButton(kind: .text, action: { setSection(index, PageSection(section.blocks.filter { $0 != block })) }) { Text("Remove") }
+                    if let a = block.action { TButton(kind: .text, action: { onSteps(a.id) }) { Text("Steps") } }
+                    TButton(kind: .text, action: { setBlocks(section.blocks.filter { $0 != block }) }) { Text("Remove") }
                 }
             }
-            TButton(action: { adding = true }) { Text("+ Add block").frame(maxWidth: .infinity, minHeight: 44) }
+            TButton(action: onAddBlock) { Text("+ Add block").frame(maxWidth: .infinity, minHeight: 44) }
                 .accessibilityIdentifier("add-block")
-            TButton(kind: .text, action: { deleting = true }) { Text("Delete this page").foregroundColor(term.warn).frame(maxWidth: .infinity) }
-        }
-        .onAppear { title = page.title }
-        .overlay {
-            // The dialogs cover the whole screen, above the scrolling editor.
-            Color.clear
-                .fullScreenCover(isPresented: $adding) {
-                    AddBlockDialog(section: section, onAdd: { block in
-                        setSection(index, PageSection(section.blocks + [block]))
-                        adding = false
-                        editingAction = block.action?.id // a new action opens its steps at once
-                    }, onDismiss: { adding = false })
-                    .themed(term)
-                    .environmentObject(vm)
-                }
-                .fullScreenCover(isPresented: Binding(get: { editingAction != nil }, set: { if !$0 { editingAction = nil } })) {
-                    if let block = section.blocks.first(where: { $0.action?.id == editingAction }), let action = block.action {
-                        ActionEditor(action: action, onChange: { a in
-                            setSection(index, PageSection(section.blocks.map { $0.action?.id == a.id ? Block(.action, action: a) : $0 }))
-                        }, onDone: { editingAction = nil })
-                        .themed(term)
-                        .environmentObject(vm)
-                    }
-                }
-        }
-        .overlay {
-            if removingSection {
-                Dialog(title: "Remove section \(index + 1)?") {
-                    TText("Its \(section.blocks.count) blocks go with it.", color: term.dim)
-                } buttons: {
-                    TButton(kind: .text, action: { removingSection = false }) { Text("Cancel") }
-                    TButton(kind: .text, action: { removingSection = false; removeSection(index) }) { Text("Remove").foregroundColor(term.warn) }
-                }
-            }
-            if deleting {
-                Dialog(title: "Delete \"\(page.title)\"?") {
-                    TText("Devices are not affected.", color: term.dim)
-                } buttons: {
-                    TButton(kind: .text, action: { deleting = false }) { Text("Cancel") }
-                    TButton(kind: .text, action: { deleting = false; vm.deletePage(page.id) }) { Text("Delete").foregroundColor(term.warn) }
-                }
-            }
+            TButton(kind: .text, action: onDelete) { Text("Delete this page").foregroundColor(term.warn).frame(maxWidth: .infinity) }
         }
     }
 
-    private func setSection(_ index: Int, _ s: PageSection) {
+    private func setBlocks(_ blocks: [Block]) {
         var p = page
-        p.sections[index] = s
+        p.sections[index] = PageSection(blocks)
         vm.updatePage(p)
-    }
-
-    private func removeSection(_ index: Int) {
-        var p = page
-        p.sections.remove(at: index)
-        vm.updatePage(p)
-        current = max(index - 1, 0)
     }
 
     private func blockName(_ block: Block) -> String {

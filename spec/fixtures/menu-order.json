@@ -60,6 +60,24 @@
         "TV_IR",
         "HDMI"
       ]
+    },
+    {
+      "name": "A duplicate id (a hand-edited or damaged link) counts where it first appears",
+      "input": {
+        "order": [
+          "TV",
+          "SWITCHES",
+          "TV"
+        ],
+        "pages": []
+      },
+      "expected": [
+        "TV",
+        "SWITCHES",
+        "AMP",
+        "TV_IR",
+        "HDMI"
+      ]
     }
   ]
 }

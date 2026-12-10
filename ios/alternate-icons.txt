@@ -1,1 +1,0 @@
-icon_dracula icon_synthwave icon_catppuccin icon_gruvbox icon_tokyo icon_nord icon_amber icon_matrix icon_pride

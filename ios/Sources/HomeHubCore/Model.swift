@@ -27,7 +27,7 @@ public func menuSections(_ order: [String]) -> [AppSection] { sortByOrder(menuSe
 
 /// The user's title for [section], or the default when none is set.
 public func sectionTitle(_ section: AppSection, _ names: [String: String]) -> String {
-    let t = names[section.rawValue]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let t = trimmed(names[section.rawValue] ?? "")
     return t.isEmpty ? defaultTitle(section) : t
 }
 
@@ -85,7 +85,7 @@ public enum OutputIcon: String, CaseIterable {
     public static func fromId(_ id: String) -> OutputIcon { OutputIcon(rawValue: id) ?? .generic }
 }
 
-private func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
 
 /// A Shelly the user has found. [address] is kept so the device also works through the VPN, where mDNS names do not
 /// resolve. [outputs] holds the user's settings per channel.
@@ -125,19 +125,21 @@ public let delayPresets: [Double] = [60, 300, 420, 900, 1800, 3600, 7200]
 
 /// "45 s", "7 min", "1 min 30 s", "2 h", "1 h 30 min" (spec/fixtures/delay-format.json).
 public func formatDelay(_ seconds: Double) -> String {
-    let total = max(0, Int64(seconds.rounded()))
+    let total = seconds.isFinite ? Int64(min(max(seconds.rounded(), 0), 1e15)) : 0
     if total == 0 { return "0 s" }
     let h = total / 3600, m = total % 3600 / 60, s = total % 60
     return [h > 0 ? "\(h) h" : nil, m > 0 ? "\(m) min" : nil, s > 0 ? "\(s) s" : nil].compactMap { $0 }.joined(separator: " ")
 }
 
-/// "7.6 W"; whole numbers without decimals ("0 W").
+/// "7.6 W"; whole numbers below 10000 without decimals ("0 W"). Rounded through whole tenths, half a tenth up, so every
+/// platform shows the same digits (spec/fixtures/watts-format.json).
 public func formatWatts(_ watts: Double) -> String {
-    if watts == watts.rounded(.down) && watts < 10_000 { return "\(Int64(watts)) W" }
-    return String(format: "%.1f W", watts)
+    if watts == watts.rounded(.down) && abs(watts) < 10_000 { return "\(Int64(watts)) W" }
+    let tenths = watts.isFinite ? Int64(min(max((watts * 10).rounded(), -1e15), 1e15)) : 0
+    return (tenths < 0 ? "-" : "") + "\(abs(tenths) / 10).\(abs(tenths) % 10) W"
 }
 
-private func byAppThenId(_ a: SavedDevice, _ b: SavedDevice) -> Bool { a.app != b.app ? a.app < b.app : a.id < b.id }
+func byAppThenId(_ a: SavedDevice, _ b: SavedDevice) -> Bool { a.app != b.app ? a.app < b.app : a.id < b.id }
 
 /// Merges newly found devices into the saved list: keeps the user's settings, updates address and channel count.
 public func mergeDevices(_ saved: [SavedDevice], _ found: [SavedDevice]) -> [SavedDevice] {
@@ -159,7 +161,7 @@ public func roomsInUse(_ devices: [SavedDevice]) -> [String] {
     var seen = Set<String>()
     var out = [String]()
     for d in devices {
-        for ch in 0..<max(d.channels, 0) {
+        for ch in 0..<d.channels {
             let r = d.roomOf(ch)
             if !r.isEmpty && seen.insert(r.lowercased()).inserted { out.append(r) }
         }
@@ -237,7 +239,7 @@ public enum DeviceJson {
             let id = o.optString("id"), address = o.optString("address")
             guard !id.isEmpty, !address.isEmpty else { return nil }
             return SavedDevice(id: id, address: address, app: o.optString("app"), gen: o.optInt("gen", 2),
-                               channels: o.optInt("channels", 1), outputs: outputs(o))
+                               channels: max(o.optInt("channels", 1), 0), outputs: outputs(o))
         }
     }
 

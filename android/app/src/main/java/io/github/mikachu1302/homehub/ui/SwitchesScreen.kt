@@ -405,7 +405,9 @@ private fun TimerSheet(
     var name by remember { mutableStateOf(o.name) }
     var room by remember { mutableStateOf(o.room) }
     var icon by remember { mutableStateOf(o.icon) }
-    val start = o.config
+    // The timers as they were when the sheet opened: if they arrive later, the sheet still shows "not loaded" rather
+    // than defaults that Save would write to the device.
+    val start = remember { o.config }
     var autoOff by remember { mutableStateOf(start?.autoOff ?: false) }
     var offDelay by remember { mutableDoubleStateOf(start?.autoOffDelay ?: 420.0) }
     var autoOn by remember { mutableStateOf(start?.autoOn ?: false) }

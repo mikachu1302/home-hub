@@ -256,7 +256,8 @@ private fun statusChips(link: Link, state: TvState, voice: VoiceUi, p: Palette):
     when (link) {
         // Home Hub: no "tv on/off" chip, so the open app fits in the same row; the power key glows while the stick is on.
         Link.Connected -> add(Chip("connected", p.primary, glyph = "link"))
-        Link.Connecting -> add(Chip("connecting…", p.dim, glyph = "link"))
+        // Connecting says so in words: the same link icon in another colour would rely on colour alone.
+        Link.Connecting -> add(Chip("connecting…", p.dim))
         Link.Retrying -> add(Chip("can't reach the TV, retrying (tap to retry now)", p.warn, glyph = "link-off"))
         Link.PinChanged -> add(Chip("certificate changed, pair again", p.warn))
         Link.Idle -> add(Chip("not connected", p.dim, glyph = "link-off"))

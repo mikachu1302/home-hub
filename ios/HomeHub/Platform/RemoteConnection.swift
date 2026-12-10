@@ -14,30 +14,28 @@ final class RemoteConnection {
     private var tasks: [Task<Void, Never>] = []
     private let onState: (TvState) -> Void
     private let onClosed: (Error?) -> Void
-    private let trace: ((String) -> Void)?
 
     var state: TvState { lock.lock(); defer { lock.unlock() }; return currentState }
 
     /// Connects (throws `PinMismatchError` when the TV's certificate is not the pinned one) and starts reading.
     static func open(
         host: String, port: UInt16 = remotePort, pin: String, appVersion: String,
-        onState: @escaping (TvState) -> Void, onClosed: @escaping (Error?) -> Void, trace: ((String) -> Void)? = nil
+        onState: @escaping (TvState) -> Void, onClosed: @escaping (Error?) -> Void
     ) async throws -> RemoteConnection {
         // Home Hub's LAN rule (AGENTS.md): the TV's address must be on the LAN, checked after resolving it.
         let tls = try TLSConnection(host: try await LanHttp.resolveLan(host), port: port, pin: pin)
         try await tls.connect(timeout: 5)
-        let conn = RemoteConnection(tls, appVersion, onState, onClosed, trace)
+        let conn = RemoteConnection(tls, appVersion, onState, onClosed)
         conn.startReading()
         return conn
     }
 
     private init(_ connection: TLSConnection, _ appVersion: String, _ onState: @escaping (TvState) -> Void,
-                 _ onClosed: @escaping (Error?) -> Void, _ trace: ((String) -> Void)?) {
+                 _ onClosed: @escaping (Error?) -> Void) {
         self.connection = connection
         self.appVersion = appVersion
         self.onState = onState
         self.onClosed = onClosed
-        self.trace = trace
     }
 
     private func startReading() {
@@ -64,7 +62,6 @@ final class RemoteConnection {
                 while let payload = try frames.next() {
                     let msg = try parsePb(payload)
                     lock.locked { lastReceived = Date() }
-                    trace?("rx " + msg.describe())
                     handle(msg)
                 }
                 frames.append(try await connection.receive())

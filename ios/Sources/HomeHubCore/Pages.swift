@@ -138,14 +138,12 @@ public enum PagesJson {
         }
     }
 
-    private static func trim(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
-
     /// An action without an id is dropped; a missing name becomes "Action"; unknown or incomplete steps are dropped.
     private static func action(_ o: JsonObject) -> Action? {
-        let id = trim(o.optString("id"))
+        let id = trimmed(o.optString("id"))
         guard !id.isEmpty else { return nil }
         let steps = (o.optArray("steps") ?? []).compactMap { ($0 as? [String: Any]).flatMap { step(JsonObject($0)) } }
-        let name = trim(o.optString("name"))
+        let name = trimmed(o.optString("name"))
         return Action(id: id, name: name.isEmpty ? "Action" : name, steps: steps)
     }
 
@@ -153,10 +151,10 @@ public enum PagesJson {
         guard let kind = StepKind(rawValue: o.optString("do")) else { return nil }
         switch kind {
         case .ir:
-            let key = trim(o.optString("key"))
+            let key = trimmed(o.optString("key"))
             return key.isEmpty ? nil : Step(kind, key: key)
         case .switchOn, .switchOff:
-            let out = trim(o.optString("output"))
+            let out = trimmed(o.optString("output"))
             return out.isEmpty ? nil : Step(kind, output: out)
         case .wait:
             return Step(kind, seconds: min(max(o.optInt("seconds", waitSeconds.lowerBound), waitSeconds.lowerBound), waitSeconds.upperBound))
@@ -172,7 +170,7 @@ public enum PagesJson {
         return (a ?? []).compactMap { v -> CustomPage? in
             guard let raw = v as? [String: Any] else { return nil }
             let o = JsonObject(raw)
-            let id = trim(o.optString("id"))
+            let id = trimmed(o.optString("id"))
             guard !id.isEmpty, seen.insert(id).inserted else { return nil }
             var sections: [PageSection]
             if let s = o.optArray("sections") {
@@ -181,7 +179,7 @@ public enum PagesJson {
                 sections = [PageSection(blocks(o.optArray("blocks")))]
             }
             if sections.isEmpty { sections = [PageSection()] }
-            let title = trim(o.optString("title"))
+            let title = trimmed(o.optString("title"))
             return CustomPage(id: id, title: title.isEmpty ? "Page" : title, sections: sections)
         }
     }

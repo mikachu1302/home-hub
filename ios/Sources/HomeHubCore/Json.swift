@@ -9,8 +9,7 @@ public struct JsonObject {
 
     /// Parses [text]; nil when it is not a JSON object.
     public init?(text: String) {
-        guard let data = text.data(using: .utf8),
-              let o = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any] else { return nil }
+        guard let o = Json.parse(text) as? [String: Any] else { return nil }
         raw = o
     }
 
@@ -37,7 +36,7 @@ public struct JsonObject {
 }
 
 public enum Json {
-    public static func isBool(_ v: Any?) -> Bool {
+    static func isBool(_ v: Any?) -> Bool {
         guard let v else { return false }
         #if canImport(ObjectiveC)
         if let n = v as? NSNumber { return CFGetTypeID(n) == CFBooleanGetTypeID() }
@@ -61,20 +60,23 @@ public enum Json {
         }
     }
 
+    /// A whole number in Int32's range (org.json's optInt saturates the same way); nil when not a finite number.
     public static func int(_ v: Any?) -> Int? {
-        if isBool(v) { return nil }
-        if let i = v as? Int { return i }
-        if let d = v as? Double, d.isFinite { return Int(d) }
-        if let s = v as? String { return Int(s.trimmingCharacters(in: .whitespaces)) ?? Double(s).map { Int($0) } }
-        return nil
+        guard let d = double(v) else { return nil }
+        return Int(min(max(d.rounded(.towardZero), Double(Int32.min)), Double(Int32.max)))
     }
 
+    /// A finite number, also from text ("7.5"); nil for anything else (NaN and infinities included).
     public static func double(_ v: Any?) -> Double? {
         if isBool(v) { return nil }
-        if let d = v as? Double { return d.isNaN ? nil : d }
-        if let i = v as? Int { return Double(i) }
-        if let s = v as? String { return Double(s.trimmingCharacters(in: .whitespaces)) }
-        return nil
+        var d: Double?
+        if let n = v as? Double { d = n } else if let i = v as? Int { d = Double(i) } else if let s = v as? String {
+            let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Swift also reads hexadecimal ("0x10"); Java does not.
+            d = t.lowercased().contains("x") ? nil : Double(t)
+        }
+        guard let d, d.isFinite else { return nil }
+        return d
     }
 
     public static func bool(_ v: Any?) -> Bool? {

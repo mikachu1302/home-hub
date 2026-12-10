@@ -10,6 +10,9 @@ import pathlib
 import re
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import gen_launcher_icons as android  # noqa: E402  (the shared palette parser)
+
 root = pathlib.Path(__file__).resolve().parent.parent
 src = root / "android/app/src/main/java/io/github/mikachu1302/homehub"
 out = root / "ios/Sources/HomeHubCore/GeneratedData.swift"
@@ -24,41 +27,48 @@ def kotlin_strings(text):
     return "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', text))
 
 
+def expect(what, found, wanted):
+    """Stops when the Kotlin has a shape this script does not read, instead of silently dropping entries."""
+    if len(found) != wanted:
+        sys.exit(f"{what}: read {len(found)} of {wanted}; the Kotlin source has a shape this script does not know")
+
+
 glyphs = (src / "ui/Glyphs.kt").read_text()
 
 
 def glyph_map(name):
-    m = re.search(r"private val %s = mapOf\((.*?)\n\)" % name, glyphs, re.S)
-    return re.findall(r'"([^"]+)" to "([^"]+)"', m.group(1))
+    block = re.search(r"private val %s = mapOf\((.*?)\n\)" % name, glyphs, re.S).group(1)
+    entries = re.findall(r'"([^"]+)" to "([^"]+)",?\n', block + "\n")
+    expect(f"Glyphs.kt {name}", entries, block.count(" to "))
+    return entries
 
 
 stroked, filled = glyph_map("STROKED"), glyph_map("FILLED")
 
 icons_src = (src / "ui/Icons.kt").read_text()
 icons_block = re.search(r"private val PATHS: Map<OutputIcon, String> = mapOf\((.*?)\n\)", icons_src, re.S).group(1)
-output_icons = []
-for name, expr in re.findall(r"OutputIcon\.(\w+) to (.*?),\n", icons_block + "\n", re.S):
-    output_icons.append((name.lower(), kotlin_strings(expr)))
+# The Swift side looks icons up by their stored id, so take the id from the enum, not from the entry's name.
+icon_ids = dict(re.findall(r'^\s*(\w+)\("(\w+)", "[^"]*"\),', re.search(
+    r"enum class OutputIcon\(.*?\{(.*?);", (src / "core/Model.kt").read_text(), re.S).group(1), re.M))
+output_icons = [(icon_ids[name], kotlin_strings(expr))
+                for name, expr in re.findall(r"OutputIcon\.(\w+) to (.*?),\n", icons_block + "\n", re.S)]
+expect("Icons.kt PATHS", output_icons, icons_block.count("OutputIcon."))
 
 logos_src = (src / "tv/AppLogos.kt").read_text()
 logos = re.findall(r'"([^"]+)" to AppLogo\(\s*"([^"]+)",\s*(Color\(0x[0-9A-Fa-f]+\)|null)', logos_src)
+expect("AppLogos.kt", logos, logos_src.count(" to AppLogo("))
 
 theme = (src / "ui/Theme.kt").read_text()
-palettes = []
-for var, body in re.findall(r"val (\w+) = Palette\((.*?)\n    \)", theme, re.S):
-    def field(name):
-        return re.search(name + r" = c\(0x(\w+)\)", body).group(1)
-    pid, pname = re.search(r'"(\w+)", "([^"]+)"', body).groups()
-    stripes = None
-    m = re.search(r"stripes = listOf\((.*)\)\s*,?\s*$", body.strip(), re.S)
-    if m:
-        stripes = ", ".join("0x" + h for h in re.findall(r"c\(0x(\w+)\)", m.group(1)))
-    palettes.append((var, pid, pname, [field(f) for f in ("bg", "surface", "border", "text", "dim", "primary", "action", "soft", "warn")], stripes))
+palettes = android.palettes()
 order = re.search(r"val all = listOf\(([^)]*)\)", theme).group(1).replace(" ", "").split(",")
+expect("Palettes.all", order, len(palettes))
 
 prefs = (src / "tv/Prefs.kt").read_text()
 catalog, packages = [], []
-for name, pkg, kind in re.findall(r'CatalogApp\("([^"]+)", "([^"]+)"(?:, ((?:dialLink|keyLink)\([^)]*\)|"[^"]+"))?\)', prefs):
+entries = re.findall(r'CatalogApp\("([^"]+)", "([^"]+)"(?:, ((?:dialLink|keyLink)\([^)]*\)|"[^"]+"))?\)', prefs)
+catalog_block = re.search(r"private val CATALOG_APPS = listOf\((.*?)\n\)", prefs, re.S).group(1)
+expect("Prefs.kt CATALOG_APPS", entries, catalog_block.count("CatalogApp("))
+for name, pkg, kind in entries:
     if not kind:
         link = "https://play.google.com/store/apps/details?id=" + pkg
     elif kind.startswith("dialLink"):
@@ -98,11 +108,14 @@ for name, path, color in logos:
 L.append("]")
 L.append("")
 L.append("public enum PaletteData {")
-for var, pid, name, f, stripes in palettes:
-    st = "[" + stripes + "]" if stripes else "nil"
-    L.append(f"    public static let {var.lower()} = Palette(id: {swift_str(pid)}, name: {swift_str(name)}, bg: 0x{f[0]}, surface: 0x{f[1]}, "
-             f"border: 0x{f[2]}, text: 0x{f[3]}, dim: 0x{f[4]}, primary: 0x{f[5]}, action: 0x{f[6]}, soft: 0x{f[7]}, warn: 0x{f[8]}, stripes: {st})")
-L.append("    public static let all: [Palette] = [" + ", ".join(o.lower() for o in order) + "]")
+for p in palettes:
+    st = "[" + ", ".join("0x" + c.lstrip("#") for c in p["stripes"]) + "]" if p["stripes"] else "nil"
+    L.append(f"    public static let {p['id']} = Palette(id: {swift_str(p['id'])}, name: {swift_str(p['name'])}, bg: 0x{p['bg']}, "
+             f"surface: 0x{p['surface']}, border: 0x{p['border']}, text: 0x{p['text']}, dim: 0x{p['dim']}, primary: 0x{p['primary']}, "
+             f"action: 0x{p['action']}, soft: 0x{p['soft']}, warn: 0x{p['warn']}, stripes: {st})")
+# Palettes.all's order; its entries are the Kotlin names (Neon, Tokyo, …), the Swift names are the ids.
+by_name = {re.search(r"val (\w+) = Palette\(\s*\"%s\"" % p["id"], theme).group(1): p["id"] for p in palettes}
+L.append("    public static let all: [Palette] = [" + ", ".join(by_name[o] for o in order) + "]")
 L.append("}")
 L.append("")
 L.append("public let appCatalog: [AppShortcut] = [")

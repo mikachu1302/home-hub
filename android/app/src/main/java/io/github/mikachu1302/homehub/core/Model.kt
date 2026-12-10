@@ -2,6 +2,7 @@ package io.github.mikachu1302.homehub.core
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /** The app's sections. The menu is the start screen; the others open full screen. */
@@ -104,7 +105,7 @@ val DELAY_PRESETS = listOf(60.0, 300.0, 420.0, 900.0, 1800.0, 3600.0, 7200.0)
 
 /** "45 s", "7 min", "1 min 30 s", "2 h", "1 h 30 min" (spec/fixtures/delay-format.json). */
 fun formatDelay(seconds: Double): String {
-    val total = seconds.roundToLong().coerceAtLeast(0)
+    val total = if (seconds.isFinite()) seconds.roundToLong().coerceAtLeast(0) else 0L
     if (total == 0L) return "0 s"
     val h = total / 3600
     val m = total % 3600 / 60
@@ -116,9 +117,15 @@ fun formatDelay(seconds: Double): String {
     ).joinToString(" ")
 }
 
-/** "7.6 W"; whole numbers without decimals ("0 W"). */
-fun formatWatts(watts: Double): String =
-    if (watts == Math.floor(watts) && watts < 10_000) "${watts.toLong()} W" else "%.1f W".format(java.util.Locale.ROOT, watts)
+/**
+ * "7.6 W"; whole numbers below 10000 without decimals ("0 W"). Rounded through whole tenths, half a tenth up, so every
+ * platform shows the same digits (spec/fixtures/watts-format.json).
+ */
+fun formatWatts(watts: Double): String {
+    if (watts == Math.floor(watts) && abs(watts) < 10_000) return "${watts.toLong()} W"
+    val tenths = Math.round(watts * 10) // NaN gives 0, huge values saturate
+    return (if (tenths < 0) "-" else "") + "${abs(tenths) / 10}.${abs(tenths) % 10} W"
+}
 
 /** Merges newly found devices into the saved list: keeps the user's settings, updates address and channel count. */
 fun mergeDevices(saved: List<SavedDevice>, found: List<SavedDevice>): List<SavedDevice> {
@@ -146,7 +153,7 @@ data class RoomGroup<T>(val room: String?, val items: List<T>)
  * without a room last (spec/fixtures/room-grouping.json).
  */
 fun <T> groupByRoom(items: List<T>, roomOf: (T) -> String, roomOrder: List<String> = emptyList()): List<RoomGroup<T>> {
-    val rank = roomOrder.withIndex().associate { it.value.trim().lowercase() to it.index }
+    val rank = firstIndexes(roomOrder.map { it.trim().lowercase() })
     val withRoom = items.filter { roomOf(it).trim().isNotEmpty() }
     val groups = withRoom.groupBy { roomOf(it).trim().lowercase() }
         .map { (_, list) -> RoomGroup<T>(roomOf(list.first()).trim(), list) }
@@ -158,9 +165,16 @@ fun <T> groupByRoom(items: List<T>, roomOf: (T) -> String, roomOrder: List<Strin
 /** The key an output is ordered and shared by. */
 fun outputKey(deviceId: String, channel: Int): String = "$deviceId/$channel"
 
+/** Each value's first position in [list] (a value listed twice counts where it first appears). */
+private fun firstIndexes(list: List<String>): Map<String, Int> {
+    val rank = HashMap<String, Int>()
+    list.forEachIndexed { i, v -> rank.putIfAbsent(v, i) }
+    return rank
+}
+
 /** [items] in the saved [order] (by key); items not in it keep their relative order and come last. */
 fun <T> sortByOrder(items: List<T>, keyOf: (T) -> String, order: List<String>): List<T> {
-    val rank = order.withIndex().associate { it.value to it.index }
+    val rank = firstIndexes(order)
     return items.withIndex()
         .sortedWith(compareBy({ rank[keyOf(it.value)] ?: Int.MAX_VALUE }, { it.index }))
         .map { it.value }
@@ -208,7 +222,7 @@ object DeviceJson {
                 address = o.optString("address").ifEmpty { return@mapNotNull null },
                 app = o.optString("app"),
                 gen = o.optInt("gen", 2),
-                channels = o.optInt("channels", 1),
+                channels = o.optInt("channels", 1).coerceAtLeast(0),
                 outputs = decodeOutputs(o),
             )
         }

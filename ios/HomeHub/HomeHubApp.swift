@@ -42,13 +42,16 @@ struct ContentView: View {
         ZStack(alignment: .bottom) {
             TermBackground()
             page
-                .environment(\.backAction, vm.section == .menu ? nil : { vm.back() })
-                // The way back without a back button (iOS): a swipe in from the left edge, the same on every page.
+                // Back (the header's key, the edge swipe, VoiceOver's escape) as Android's system back: the innermost
+                // open state first (an edit mode, a Settings page, pairing), else the menu.
+                .environment(\.backAction, vm.section == .menu ? nil : { vm.goBack() })
+                .accessibilityAction(.escape) { if vm.section != .menu { vm.goBack() } }
+                // iOS has no back button: a swipe in from the left edge, in the margin beside the controls.
                 .overlay(alignment: .leading) {
                     if vm.section != .menu {
-                        Color.clear.frame(width: 18).contentShape(Rectangle())
+                        Color.clear.frame(width: 14).contentShape(Rectangle())
                             .gesture(DragGesture(minimumDistance: 12).onEnded { v in
-                                if v.translation.width > 60 && abs(v.translation.height) < 80 { vm.back() }
+                                if v.translation.width > 60 && abs(v.translation.height) < 80 { vm.goBack() }
                             })
                             .accessibilityHidden(true)
                     }
@@ -59,7 +62,7 @@ struct ContentView: View {
                 ImportDialog(setup: shared, localDeviceIds: Set(vm.devices.map(\.id)), onConfirm: { takePrefs in
                     vm.confirmImport(takePrefs)
                     tvVm.reloadShared() // the TV for volume, remote settings and app shortcuts
-                }, onCancel: vm.cancelImport)
+                }, onCancel: { vm.cancelImport() })
             }
             if Demo.enabled {
                 // Lets UI tests see which keys were pressed.
@@ -89,6 +92,7 @@ struct ContentView: View {
     }
 
     private func show(_ text: String) {
+        UIAccessibility.post(notification: .announcement, argument: text) // TalkBack reads Android's snackbars too
         toastTask?.cancel()
         withAnimation { toast = text }
         toastTask = Task { @MainActor in
@@ -102,7 +106,7 @@ struct ContentView: View {
         case .menu: MenuScreen()
         case .switches: SwitchesScreen()
         case .amp: AmpScreen()
-        case .tv: TvSection(onAddApp: { vm.openSettings("App shortcuts", from: .tv) })
+        case .tv: TvSection(onAddApp: { vm.openSettings(.apps, from: .tv) })
         case .tvIr: TvIrScreen(onWake: {
             vm.message = tvVm.wakeTv() ? "Wake signal sent (works when the TV is fully in standby)" : "Set the TV's MAC address in Settings > TV"
         })
@@ -114,33 +118,41 @@ struct ContentView: View {
 }
 
 /// "Keep screen awake" and "Theater mode" (Settings > Remote), on every control page: no screen timeout, and a dimmed
-/// screen when nothing was touched for 10 s; any touch brings it back. Touches are only watched, never taken.
+/// screen when nothing was touched for 10 s; any touch brings it back. Touches are only watched, never taken, and only
+/// while theater mode is on.
 private struct KeepAwakeAndTheater: ViewModifier {
     let keepAwake: Bool
     let theater: Bool
     @Environment(\.scenePhase) private var phase
-    @State private var lastTouch = Date()
+    /// The last touch, outside SwiftUI's state so touches do not redraw the page (Android keeps it outside Compose too).
+    @State private var lastTouch = TouchClock()
     @State private var dimmed = false
-    @State private var savedBrightness: CGFloat = UIScreen.main.brightness
-    private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    @State private var savedBrightness: CGFloat = 1
 
     func body(content: Content) -> some View {
         content
-            .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in touched() })
-            .onChange(of: keepAwake) { _ in apply() }
-            .onChange(of: theater) { on in if !on { setDim(false) } }
+            .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in touched() }, including: theater ? .all : .subviews)
+            .onChange(of: keepAwake) { _ in applyKeepAwake() }
             .onChange(of: phase) { _ in
                 if phase != .active { setDim(false) }
-                apply()
+                applyKeepAwake()
             }
-            .onAppear { apply() }
-            .onReceive(ticker) { _ in setDim(theater && phase == .active && Date().timeIntervalSince(lastTouch) > 10) }
+            .onAppear { applyKeepAwake() }
+            // Checks once a second (every 200 ms while dimmed), as on Android; stops when theater mode is off.
+            .task(id: theater && phase == .active) {
+                guard theater && phase == .active else { setDim(false); return }
+                lastTouch.at = Date()
+                while !Task.isCancelled {
+                    setDim(Date().timeIntervalSince(lastTouch.at) > 10)
+                    try? await Task.sleep(nanoseconds: dimmed ? 200_000_000 : 1_000_000_000)
+                }
+            }
     }
 
-    private func apply() { UIApplication.shared.isIdleTimerDisabled = keepAwake && phase == .active }
+    private func applyKeepAwake() { UIApplication.shared.isIdleTimerDisabled = keepAwake && phase == .active }
 
     private func touched() {
-        lastTouch = Date()
+        lastTouch.at = Date()
         if dimmed { setDim(false) }
     }
 
@@ -154,4 +166,9 @@ private struct KeepAwakeAndTheater: ViewModifier {
             UIScreen.main.brightness = savedBrightness
         }
     }
+}
+
+/// When the screen was last touched.
+private final class TouchClock {
+    var at = Date()
 }

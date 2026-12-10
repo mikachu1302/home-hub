@@ -700,6 +700,20 @@
           ]
         }
       }
+    },
+    {
+      "name": "Cut off (only part of the link was copied)",
+      "input": "homehub://import?d=hVHBTsMwDP0V5HPo4rSdRG8TVxCTOKIeSmK2SGkbNW0lVPXfcQpjQ9BxifJsP_s9e4IRChRgaLSaAhQvE1gDBYQjOffu3RCUr28r-YpamZSytxwEVMZ0FLga8E4lMlEJyhj2nkP7yNk_Mj5QA4USoI9V05ALC2iH",
+      "expected": {
+        "error": "The setup link is damaged."
+      }
+    },
+    {
+      "name": "Larger than any setup could be (over 64 KB unpacked)",
+      "input": "homehub://import?d=7cg7DkBAFEDRvbxao7UJCxAVUyhkZHwiEXtXiB0oz-nuveKIpq5iTMc0pDWarq8i79uyb20ZU3lHyXn-Mk4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4HfR3w8",
+      "expected": {
+        "error": "The setup link is too large."
+      }
     }
   ]
 }

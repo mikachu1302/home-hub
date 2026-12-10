@@ -75,9 +75,7 @@ public enum ShellyJson {
     public static func parseSwitches(_ result: JsonObject) -> [SwitchStatus] {
         result.keys.filter { $0.hasPrefix("switch:") }.compactMap { key -> SwitchStatus? in
             guard let s = result.optObject(key), let channel = Int(key.dropFirst("switch:".count)), s.has("output") else { return nil }
-            return SwitchStatus(channel: channel, on: s.optBool("output"),
-                                watts: s.isNull("apower") ? nil : s.optDouble("apower"),
-                                voltage: s.isNull("voltage") ? nil : s.optDouble("voltage"))
+            return SwitchStatus(channel: channel, on: s.optBool("output"), watts: s.optDouble("apower"), voltage: s.optDouble("voltage"))
         }.sorted { $0.channel < $1.channel }
     }
 

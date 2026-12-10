@@ -158,6 +158,40 @@
           ]
         }
       ]
+    },
+    {
+      "name": "A room twice in the order (other capitals) counts where it first appears",
+      "input": {
+        "outputs": [
+          {
+            "name": "Lamp",
+            "room": "Bath"
+          },
+          {
+            "name": "Oven",
+            "room": "Kitchen"
+          }
+        ],
+        "roomOrder": [
+          "Kitchen",
+          "Bath",
+          "kitchen"
+        ]
+      },
+      "expected": [
+        {
+          "room": "Kitchen",
+          "items": [
+            "Oven"
+          ]
+        },
+        {
+          "room": "Bath",
+          "items": [
+            "Lamp"
+          ]
+        }
+      ]
     }
   ]
 }

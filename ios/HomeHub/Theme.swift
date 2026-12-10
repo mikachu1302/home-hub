@@ -125,13 +125,7 @@ private struct Pane: ViewModifier {
         content
             .background(shape.fill(term.surface))
             .overlay(shape.strokeBorder(border, lineWidth: term.borderWidth))
-            .background(glowColor.map { color in
-                ZStack {
-                    shape.stroke(color.opacity(0.05), lineWidth: 18)
-                    shape.stroke(color.opacity(0.08), lineWidth: 12)
-                    shape.stroke(color.opacity(0.16), lineWidth: 7)
-                }
-            })
+            .background(glowColor.map { Color.clear.glow($0, shape) })
     }
 }
 

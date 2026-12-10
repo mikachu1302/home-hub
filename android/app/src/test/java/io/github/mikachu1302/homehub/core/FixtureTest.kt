@@ -85,6 +85,11 @@ class FixtureTest {
     }
 
     @Test
+    fun wattsFormat() = cases("watts-format.json").forEach { c ->
+        assertEquals(c.getString("name"), c.getString("expected"), formatWatts(c.getDouble("input")))
+    }
+
+    @Test
     fun lanAddress() = cases("lan-address.json").forEach { c ->
         val address = InetAddress.getByName(c.getString("input")) // literals only: no DNS lookup
         assertEquals(c.getString("name"), c.getBoolean("expected"), isLanAddress(address.address))
@@ -164,7 +169,8 @@ class FixtureTest {
         val result = kotlinx.coroutines.runBlocking {
             runSteps(
                 action, { k -> if (outputs.has(k)) outputs.getString(k) else null },
-                run = { step -> action.steps.indexOf(step).let { if (results.isNull(it)) null else results.getString(it) } },
+                // The step that runs is the one whose progress line came last (steps may repeat, so not by value).
+                run = { progress.lastIndex.let { if (results.isNull(it)) null else results.getString(it) } },
                 pause = { pauses += it },
                 progress = { progress += it },
             )
@@ -188,7 +194,7 @@ class FixtureTest {
         )
         assertEquals(keys("hdmi"), HdmiKeys.inputs + HdmiKeys.next)
         // The bridge addresses buttons by name: every key must be a button in the firmware.
-        val firmware = Regex("""name:\s*"([^"]+)"""").findAll(File(dir, "../../esphome/atom-lite-ir.yaml").readText()).map { it.groupValues[1] }.toSet()
+        val firmware = Regex("""^\s*name:\s*"([^"]+)"""", RegexOption.MULTILINE).findAll(File(dir, "../../esphome/atom-lite-ir.yaml").readText()).map { it.groupValues[1] }.toSet()
         (keys("amp") + keys("tv") + keys("hdmi")).forEach { assertTrue("${it.bridgeName} is not in the firmware", it.bridgeName in firmware) }
         val action = all.getJSONArray("actionKeys")
         assertEquals(

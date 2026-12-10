@@ -64,17 +64,18 @@ private func resolve(_ endpoint: NWEndpoint, queue: DispatchQueue, completion: @
     let parameters = NWParameters.tcp
     if let ip = parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options { ip.version = .v4 }
     let connection = NWConnection(to: endpoint, using: parameters)
-    let done = LockedFlag()
+    let done = OnceFlag()
     func finish(_ host: String?) {
-        guard done.setOnce() else { return }
+        guard done.claim() else { return }
         connection.cancel()
         completion(host)
     }
     connection.stateUpdateHandler = { state in
         switch state {
         case .ready:
-            if case let .hostPort(host, _)? = connection.currentPath?.remoteEndpoint, case let .ipv4(address) = host {
-                finish(address.debugDescription.split(separator: "%").first.map(String.init))
+            if case let .hostPort(host, _)? = connection.currentPath?.remoteEndpoint, case let .ipv4(address) = host,
+               isLanAddress([UInt8](address.rawValue)) {
+                finish(ipLiteral([UInt8](address.rawValue)))
             } else {
                 finish(nil)
             }
@@ -88,10 +89,6 @@ private func resolve(_ endpoint: NWEndpoint, queue: DispatchQueue, completion: @
     connection.start(queue: queue)
 }
 
-private final class LockedFlag {
-    private let lock = NSLock()
-    private var set = false
-    func setOnce() -> Bool { lock.locked { if set { return false }; set = true; return true } }
 }
 
 // MARK: - The phone's own network
@@ -130,4 +127,18 @@ struct LocalNetwork {
     }
 
     var broadcast: String { Wol.broadcastOf(address, prefix: prefix) }
+
+    /// Asks every other address of the /24 with [probe], 48 at a time (a few seconds for the sweep, without flooding
+    /// the Wi-Fi). Only on a user action ("Find devices", "Find TVs"; AGENTS.md).
+    func sweep<T>(_ probe: @escaping (String) async -> T?) async -> [T] {
+        let hosts = neighbours()
+        var found = [T]()
+        for start in stride(from: 0, to: hosts.count, by: 48) {
+            await withTaskGroup(of: T?.self) { group in
+                for host in hosts[start..<min(start + 48, hosts.count)] { group.addTask { await probe(host) } }
+                for await item in group { if let item { found.append(item) } }
+            }
+        }
+        return found
+    }
 }

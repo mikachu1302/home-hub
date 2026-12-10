@@ -38,7 +38,7 @@ public enum PairingMessages {
     }
 
     public static func pairingRequest() -> [UInt8] {
-        outer { $0.message(fPairingRequest) { r in r.string(1, "atvremote"); r.string(2, "TV Remote") } }
+        outer { $0.message(fPairingRequest) { r in r.string(1, "atvremote"); r.string(2, "Home Hub") } }
     }
 
     public static func options() -> [UInt8] {
@@ -75,8 +75,9 @@ public func pairingSecret(
 
 /// The 6 hex digits the TV shows as 3 bytes, or nil when the text is not such a code.
 public func parsePairingCode(_ text: String) -> [UInt8]? {
-    let clean = text.trimmingCharacters(in: .whitespaces)
-    guard clean.count == 6, clean.allSatisfy({ $0.isHexDigit }) else { return nil }
+    let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    // ASCII only: isHexDigit also accepts fullwidth digits, which UInt8(_:radix:) does not read.
+    guard clean.count == 6, clean.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
     let chars = Array(clean)
     return stride(from: 0, to: 6, by: 2).map { UInt8(String(chars[$0...$0 + 1]), radix: 16)! }
 }

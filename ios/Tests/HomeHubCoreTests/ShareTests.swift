@@ -84,13 +84,43 @@ final class ShareTests: XCTestCase {
         }
     }
 
-    /// Both encoders (Apple's zlib on Apple platforms, the fixed-code one elsewhere) give data every inflater reads.
-    func testBothDeflatersRoundTrip() throws {
+    /// Both encoders (Apple's zlib on the phone, stored blocks elsewhere) give data every inflater reads; stored blocks
+    /// count towards the size limit too.
+    func testDeflateRoundTripsAndInflateKeepsItsLimit() throws {
         let text = Array(String(repeating: "{\"name\":\"Some longer output name\",\"room\":\"A room\"},", count: 40).utf8)
-        XCTAssertEqual(try Deflate.inflate(Deflate.fixedHuffman(text)), text)
+        XCTAssertEqual(try Deflate.inflate(Deflate.stored(text)), text)
         XCTAssertEqual(try Deflate.inflate(Deflate.deflate(text)), text)
-        XCTAssertEqual(try Deflate.inflate(Deflate.fixedHuffman([])), [])
-        XCTAssertLessThan(Deflate.fixedHuffman(text).count, text.count / 5)
+        XCTAssertEqual(try Deflate.inflate(Deflate.stored([])), [])
+        XCTAssertThrowsError(try Deflate.inflate(Deflate.stored([UInt8](repeating: 65, count: 70_000)), limit: 64 * 1024)) {
+            XCTAssertTrue($0 is Deflate.TooLarge)
+        }
+    }
+
+    /// Hostile input from a link or a device must never crash: numbers out of range, fullwidth digits, odd padding.
+    func testHostileInputIsRefusedNotFatal() {
+        XCTAssertEqual(Json.int(1e300), Int(Int32.max))
+        XCTAssertNil(Json.int("nan"))
+        XCTAssertNil(Json.int("0x10"))
+        XCTAssertEqual(Json.int(" 5\n"), 5)
+        XCTAssertNil(Json.double(Double.infinity))
+        XCTAssertEqual(formatDelay(.nan), "0 s")
+        XCTAssertEqual(formatWatts(-1e20), "-100000000000000.0 W")
+        XCTAssertNil(parsePairingCode("１２３４５６"))
+        XCTAssertNotNil(parsePairingCode("1A2B3C\n"))
+        XCTAssertNil(Wol.parseMac("０２:１Ａ:00:00:00:01"))
+        XCTAssertNil(Base64Url.decode("QQ="))
+        XCTAssertNil(Base64Url.decode("Q=Q"))
+        XCTAssertEqual(Base64Url.decode("QQ=="), [0x41])
+        XCTAssertEqual(DeviceJson.decode(#"[{"id":"a","address":"192.0.2.1","channels":-1}]"#).first?.channels, 0)
+    }
+
+    /// The app connects to the checked bytes, written out plainly: "010.0.0.1" is 10.0.0.1 here (as in Java), never the
+    /// octal 8.0.0.1 a C resolver would read; signs and non-ASCII digits are not addresses.
+    func testIpLiteralsAreReadOneWayOnly() {
+        XCTAssertEqual(parseIpLiteral("010.0.0.1").map(ipLiteral), "10.0.0.1")
+        XCTAssertNil(parseIpLiteral("fe80::+1"))
+        XCTAssertNil(parseIpLiteral("１0.0.0.1"))
+        XCTAssertEqual(parseIpLiteral("fe80::1").map(ipLiteral), "fe80:0:0:0:0:0:0:1")
     }
 
     func testSixOutputsFitEasilyIntoOneQrCode() {
@@ -101,20 +131,23 @@ final class ShareTests: XCTestCase {
         let link = SetupShare.toLink(SharedSetup(
             household: Household(devices: devices, outputOrder: devices.map { outputKey($0.id, 0) }, roomOrder: ["A room with a long name"], irBridge: "192.0.2.20", tv: tv),
             preferences: Preferences(switchView: .rooms, remote: RemoteBehaviour(), apps: apps + apps)))
-        // A QR code at error correction M holds 2331 bytes; stay far below so the code stays easy to scan.
-        XCTAssertLessThan(link.count, 1200, "link is \(link.count) chars")
+        // A QR code at error correction M holds 2331 bytes; stay far below so the code stays easy to scan. Only measurable
+        // where the app's real compression runs (on Linux the core writes uncompressed blocks).
+        #if canImport(Compression)
+        XCTAssertLessThan(link.count, 1000, "link is \(link.count) chars")
+        #else
+        _ = link
+        #endif
     }
 
     /// The tripwire (Android: ShareTest): every key is classified (the switch in `SettingKey.kind` makes that a
-    /// compile error), and the shared sets match Android's exactly.
+    /// compile error), and the classes are the ones both apps read from spec/fixtures/setting-keys.json.
     func testEverySettingIsClassifiedLikeOnAndroid() {
-        XCTAssertEqual(SettingKey.of(.household).map(\.rawValue).sorted(), ["devices", "ir_bridge", "output_order", "room_order", "tv/audioTv"])
-        XCTAssertEqual(SettingKey.of(.preference).map(\.rawValue).sorted(), [
-            "menu_names", "menu_order", "pages", "palette", "scanlines", "style", "switch_layout", "switch_view",
-            "tv/apps", "tv/haptics", "tv/keepAwake", "tv/smoothPress", "tv/theater", "tv/tvVolume",
-        ])
-        // The pairing never leaves this phone (its key is in the Keychain); the app icon is iOS's own.
-        XCTAssertEqual(SettingKey.of(.state).map(\.rawValue).sorted(), ["app_icon", "back_hint_shown", "last_page", "last_section", "tv/activeTv", "tv/tvs"])
+        let fixture = fixture("setting-keys.json")
+        func keys(_ name: String) -> Set<String> { Set(Json.strings(fixture.optArray(name))) }
+        XCTAssertEqual(Set(SettingKey.of(.household).map(\.rawValue)), keys("household"))
+        XCTAssertEqual(Set(SettingKey.of(.preference).map(\.rawValue)), keys("preference"))
+        XCTAssertEqual(Set(SettingKey.of(.state).map(\.rawValue)), keys("state").union(keys("iosOnlyState")))
     }
 
     func testImportReplacesSharedDevicesAndKeepsLocalOnes() {

@@ -118,7 +118,8 @@ final class LanHttpTests: XCTestCase {
         do {
             _ = try await LanHttp(timeout: 0.5, port: server.port).get("127.0.0.1", "/shelly")
             XCTFail("expected a timeout")
-        } catch {
+        } catch let e as HttpError {
+            XCTAssertTrue(e.message.hasSuffix("did not answer in time"), e.message)
             XCTAssertLessThan(Date().timeIntervalSince(start), 5)
         }
     }
@@ -134,9 +135,45 @@ final class LanHttpTests: XCTestCase {
         }
     }
 
-    func testChunkedAnswersAreJoined() throws {
-        let raw = Array("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWiki\r\n5\r\npedia\r\n0\r\n\r\n".utf8)
-        XCTAssertEqual(try LanHttp.parse(raw).body, "Wikipedia")
+    func testAnswersAreReadToTheirEndAndNoFurther() throws {
+        let chunked = Array("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWiki\r\n5\r\npedia\r\n0\r\n\r\n".utf8)
+        XCTAssertTrue(LanHttp.isComplete(chunked))
+        XCTAssertFalse(LanHttp.isComplete(Array(chunked.dropLast(5))))
+        XCTAssertEqual(try LanHttp.parse(chunked).body, "Wikipedia")
+        let sized = Array("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nokEXTRA".utf8)
+        XCTAssertTrue(LanHttp.isComplete(sized))
+        XCTAssertEqual(try LanHttp.parse(sized).body, "ok")
+        XCTAssertFalse(LanHttp.isComplete(Array("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nok".utf8)))
+        XCTAssertThrowsError(try LanHttp.parse(Array("HTTP/1.1 200 OK\r\nContent-Length: 2".utf8)))
+    }
+
+    /// Android's TvLanTest: the TV's sockets refuse a public address before connecting, like every other connection.
+    func testTvConnectionsRefusePublicAddresses() async {
+        func refused(_ what: String, _ call: () async throws -> Void) async {
+            do {
+                try await call()
+                XCTFail("\(what) must refuse a public address")
+            } catch {
+                XCTAssertTrue(error is NotLanError, "\(what): \(error)")
+            }
+        }
+        await refused("remote") { _ = try await RemoteConnection.open(host: "8.8.8.8", pin: "made-up", appVersion: "1", onState: { _ in }, onClosed: { _ in }) }
+        await refused("pairing") { try await PairingSession(host: "8.8.8.8").start() }
+        await refused("volume") { _ = try await AudioClient(tv: AudioTv(name: "TV", host: "8.8.8.8", port: 38400, control: "/ctl")).read() }
+    }
+
+    /// Key presses and volume steps leave in the order they were made, however long each takes.
+    func testSerialQueueKeepsTheOrder() async throws {
+        let queue = SerialQueue()
+        let done = Locked<[Int]>([])
+        let tasks = (0..<8).map { i in
+            queue.enqueue {
+                try await Task.sleep(nanoseconds: UInt64((8 - i) * 20_000_000))
+                done.mutate { $0.append(i) }
+            }
+        }
+        for t in tasks { try await t.value }
+        XCTAssertEqual(done.value, Array(0..<8))
     }
 }
 
@@ -170,9 +207,10 @@ final class IrBridgeClientTests: XCTestCase {
             p[key] = value
         }
         guard p["username"] == login.user else { return false }
-        let ha1 = MD5.hex(Array("\(login.user):\(p["realm"] ?? ""):\(login.password)".utf8))
-        let ha2 = MD5.hex(Array("\(method):\(p["uri"] ?? "")".utf8))
-        return p["response"] == MD5.hex(Array("\(ha1):\(p["nonce"] ?? ""):\(p["nc"] ?? ""):\(p["cnonce"] ?? ""):\(p["qop"] ?? ""):\(ha2)".utf8))
+        // The digest itself is proven against spec/fixtures/digest-auth.json; here only what the client sent matters.
+        let challenge = DigestChallenge(realm: p["realm"] ?? "", nonce: p["nonce"] ?? "", qop: p["qop"], opaque: nil, algorithm: "MD5")
+        return p["response"] == Digest.response(challenge, user: login.user, password: login.password, method: method, uri: p["uri"] ?? "",
+                                                nc: p["nc"], cnonce: p["cnonce"])
     }
 
     private func client() -> IrBridgeClient { IrBridgeClient(http: LanHttp(timeout: 2, port: server.port)) }

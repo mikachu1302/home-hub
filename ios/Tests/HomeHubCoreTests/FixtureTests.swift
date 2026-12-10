@@ -78,6 +78,12 @@ final class FixtureTests: XCTestCase {
         }
     }
 
+    func testWattsFormat() {
+        for c in cases("watts-format.json") {
+            XCTAssertEqual(formatWatts(c.optDouble("input", .nan)), c.optString("expected"), c.optString("name"))
+        }
+    }
+
     func testLanAddress() {
         for c in cases("lan-address.json") {
             let name = c.optString("name")
@@ -144,8 +150,9 @@ final class FixtureTests: XCTestCase {
             let outputs = input.optObject("outputs")!
             let results = input.optArray("results") ?? []
             var progress = [String](), pauses = [Int64]()
-            let result = await runSteps(action, outputName: { outputs.has($0) ? outputs.optString($0) : nil }, run: { step in
-                Json.string(results[action.steps.firstIndex(of: step)!])
+            // The step that runs is the one whose progress line came last (steps may repeat, so not by value).
+            let result = await runSteps(action, outputName: { outputs.has($0) ? outputs.optString($0) : nil }, run: { _ in
+                Json.string(results[progress.count - 1])
             }, pause: { pauses.append($0) }, progress: { progress.append($0) })
             let e = c.optObject("expected")!
             XCTAssertEqual(progress, Json.strings(e.optArray("progress")), name)

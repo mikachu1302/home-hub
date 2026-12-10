@@ -43,7 +43,8 @@ private final class OneShot {
 /// a connection only while a page with the remote is visible, and the action steps (`ActionTargets`).
 @MainActor
 final class RemoteViewModel: ObservableObject, ActionTargets {
-    private let store = Store()
+    private let store = Store.app
+    /// Demo mode: a made-up TV that is always connected, nothing sent over the network.
     private let demo = Demo.enabled
     private let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0"
 
@@ -72,26 +73,22 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
     private var audioLoop: Task<Void, Never>?
     private var ramp: Task<Void, Never>?
     private var lastAudioSet = Date.distantPast
-    private var audioSends: Task<Void, Never> = Task {}
+    /// Volume steps reach the TV one after the other, in the order of the key presses.
+    private let audioSends = SerialQueue()
 
     init() {
-        settings = Demo.enabled ? RemoteSettings() : store.remote
-        apps = Demo.enabled ? defaultApps : store.apps
+        settings = store.remote
+        apps = store.apps
+        let list = store.pairedTvs
+        tvs = list
+        paired = list.indices.contains(store.activeTv) ? list[store.activeTv] : list.first
+        audioTv = store.volumeTv
         if demo {
-            tvs = [Demo.tv]
-            paired = Demo.tv
             tvState = Demo.state
             link = .connected
-            audioTv = Demo.audioTv
             audio = TvAudio(level: 28, muted: false)
             if Demo.tvScreen == "pairing" { pairing = .waitingForCode(FoundTv(name: "Living room stick", host: "192.0.2.10"), wrongCode: false) }
             if Demo.tvScreen == "find" { addingTv = true }
-        } else {
-            let list = store.pairedTvs
-            tvs = list
-            let index = store.activeTv
-            paired = list.indices.contains(index) ? list[index] : list.first
-            audioTv = store.volumeTv
         }
     }
 
@@ -150,9 +147,10 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
                 await closed.wait()
             } catch is CancellationError {
                 return
-            } catch let error as PinMismatchError {
-                _ = error
-                // Someone else answers on the TV's address, or the TV was reset: don't retry.
+            } catch is PinMismatchError {
+                // Someone else answers on the TV's address, or the TV was reset: don't retry. (A loop that was already
+                // replaced by a newer one leaves that one alone.)
+                if Task.isCancelled { return }
                 link = .pinChanged
                 loop = nil
                 return
@@ -185,7 +183,8 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
         }
         let found = await search.value
         timeout.cancel()
-        guard let found, found.host != tv.host else { return }
+        // The loop may have been stopped meanwhile (another TV chosen): then this TV must not become the active one.
+        guard !Task.isCancelled, let found, found.host != tv.host else { return }
         var moved = tv
         moved.host = found.host
         saveTvs(tvs.map { $0.name == tv.name ? moved : $0 }, active: moved)
@@ -306,17 +305,16 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
         var next = settings
         change(&next)
         settings = next
-        if !demo { store.remote = next }
+        store.remote = next
     }
 
     private func saveApps(_ list: [AppShortcut]) {
         apps = list
-        if !demo { store.apps = list }
+        store.apps = list
     }
 
     /// An imported setup (Home Hub's sharing, docs/SHARING.md) wrote the shared TV settings: show what they hold now.
     func reloadShared() {
-        guard !demo else { return }
         settings = store.remote
         apps = store.apps
         audioTv = store.volumeTv
@@ -405,14 +403,7 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
         return true
     }
 
-    /// Network calls to the TV run one after the other, in the order of the key presses.
-    private func enqueueAudio(_ work: @escaping () async -> Void) {
-        let previous = audioSends
-        audioSends = Task {
-            await previous.value
-            await work()
-        }
-    }
+    private func enqueueAudio(_ work: @escaping () async -> Void) { audioSends.enqueue(work) }
 
     private func nudgeVolume(_ step: Int) {
         guard let tv = audioTv, let current = audio else { return }
@@ -438,7 +429,6 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
     func setAudioTv(_ tv: AudioTv?) {
         audioTv = tv
         audio = nil
-        if demo { return }
         store.volumeTv = tv
     }
 
@@ -454,12 +444,15 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
     func wakeTv() -> Bool {
         guard let tv = audioTv, let mac = tv.mac.flatMap(Wol.parseMac) else { return false }
         if demo { DemoLog.shared.keys.append("wake"); return true }
-        var targets = ["255.255.255.255"]
-        if let network = LocalNetwork.current() { targets.append(network.broadcast) }
-        // The TV's own address only when it is a LAN address (AGENTS.md); broadcasts never leave the network.
-        if let bytes = parseIpLiteral(tv.host), isLanAddress(bytes) { targets.append(tv.host) }
-        let unique = Array(NSOrderedSet(array: targets)) as? [String] ?? targets
-        DispatchQueue.global(qos: .userInitiated).async { WakeOnLan.send(mac: mac, targets: unique) }
+        let network = LocalNetwork.current()
+        Task.detached {
+            // Only LAN targets (AGENTS.md): the limited broadcast never leaves the network; the network's own
+            // broadcast and the TV's address (also a name) are checked like every other connection.
+            var targets = ["255.255.255.255"]
+            if let b = network?.broadcast, let bytes = parseIpLiteral(b), isLanAddress(bytes) { targets.append(b) }
+            if let address = try? await LanHttp.resolveLan(tv.host), !targets.contains(address) { targets.append(address) }
+            WakeOnLan.send(mac: mac, targets: targets)
+        }
         return true
     }
 
@@ -473,9 +466,12 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
         Task { [self] in
             do {
                 try await session.start()
+                // Cancelled or started again meanwhile: this session's answer no longer matters.
+                guard pairingSession === session else { return }
                 pairing = .waitingForCode(tv, wrongCode: wrongCode)
             } catch {
                 session.close()
+                guard pairingSession === session else { return }
                 pairing = .failed((error as? LocalizedError)?.errorDescription ?? "Could not reach the TV")
             }
         }
@@ -485,6 +481,7 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
         guard case let .waitingForCode(tv, _) = pairing, let session = pairingSession else { return }
         Task { [self] in
             let ok = (try? await session.finish(code: code)) ?? false
+            guard pairingSession === session else { return } // cancelled meanwhile
             if ok, let pin = session.serverPin {
                 let found = PairedTv(name: tv.name, host: tv.host, pin: pin)
                 pairingSession = nil
