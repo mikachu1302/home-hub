@@ -54,7 +54,7 @@ struct CustomPageScreen: View {
         let needsBridge = hasIr || actionSteps.contains(.ir)
         let needsStick = hasAtv || actionSteps.contains(.stickOn) || actionSteps.contains(.stickOff)
         let ready = !vm.irBridge.isEmpty
-        let line = isEditing ? (nil, nil) : status(page, hasIr: hasIr, hasAtv: hasAtv, ready: ready)
+        let line: (String?, Color?) = isEditing ? (nil, nil) : status(page, hasIr: hasIr, hasAtv: hasAtv, ready: ready)
         let header = PageHeader(page.title, status: line.0, statusColor: line.1) {
             HeaderTextKey(description: isEditing ? "Done editing" : "Edit this page", text: isEditing ? "Done" : "Edit") { editing = !isEditing }
         }

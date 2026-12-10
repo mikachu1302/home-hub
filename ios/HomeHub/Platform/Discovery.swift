@@ -89,8 +89,6 @@ private func resolve(_ endpoint: NWEndpoint, queue: DispatchQueue, completion: @
     connection.start(queue: queue)
 }
 
-}
-
 // MARK: - The phone's own network
 
 struct LocalNetwork {

@@ -633,7 +633,6 @@ private struct AndroidTvSettingsPage: View {
             TButton(kind: .outlined, action: onAddTv) { Text(vm.tvs.isEmpty ? "Pair a TV…" : "Add a TV…") }.padding(.vertical, 8)
         }
         SettingsSection(title: "Applications")
-        NavRow(title: "App shortcuts", subtitle: "\(vm.apps.count) apps", action: onApps)
+        NavRow(title: "App Shortcuts", subtitle: "\(vm.apps.count) apps", action: onApps)
     }
-}
 }

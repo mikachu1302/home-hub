@@ -111,7 +111,8 @@ iOS layout, under `ios/` (details and the rules for changing both apps: "Android
   (glyphs, output icons, app logos, palettes, app catalogue) comes from the Kotlin sources:
   `python3 tools/port_data_to_swift.py` after changing any of them (`--check` in CI and in the tests).
   `Tests/HomeHubCoreTests` run every file in `spec/fixtures`, the share rules and tv-remote's protocol tests; on Linux:
-  `cd ios && swift test --build-system native` (toolchain in `~/.local/swift`).
+  `cd ios && swift test --build-system native` (toolchain in `~/.local/swift`). The app itself cannot be built on
+  Linux, but its syntax can be checked before a CI round trip: `swiftc -parse` on each file under `ios/HomeHub*`.
 - `HomeHub/` – the SwiftUI app: `HomeModel` (Android's `HomeViewModel`), `HomeHubApp` (the router: back key and edge
   swipe, messages, import links, keep-awake and theater mode), `MenuScreen`, `SwitchesScreen`, `IrScreens`,
   `PageScreen`, `SettingsScreen`, `ShareUi` (QR code, import dialog), `Components` (`KeyButton`, the one key every
