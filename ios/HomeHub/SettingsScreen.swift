@@ -311,7 +311,7 @@ private struct BridgePage: View {
                 }) { Text(vm.irBridge.isEmpty ? "Set up" : "Change").frame(maxWidth: .infinity, minHeight: 44) }
                     .accessibilityIdentifier("bridge-setup")
                 if !vm.irBridge.isEmpty {
-                    TButton(kind: .outlined, action: vm.checkBridge) { Text(vm.checkingBridge ? "Checking…" : "Check").frame(maxWidth: .infinity, minHeight: 44) }
+                    TButton(kind: .outlined, action: { vm.checkBridge() }) { Text(vm.checkingBridge ? "Checking…" : "Check").frame(maxWidth: .infinity, minHeight: 44) }
                         .disabled(vm.checkingBridge)
                 }
             }

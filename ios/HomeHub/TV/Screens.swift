@@ -74,38 +74,45 @@ struct FindTvScreen: View {
     @State private var found = [FoundTv]()
 
     var body: some View {
-        FindFrame(status: adding ? "Add a TV" : "No stick paired yet", onCancel: adding ? vm.cancelAddTv : nil) {
+        let cancel: (() -> Void)? = adding ? { vm.cancelAddTv() } : nil
+        FindFrame(status: adding ? "Add a TV" : "No stick paired yet", onCancel: cancel) {
             // Discovery runs only on the user's action (AGENTS.md): "Add a TV" was one; with nothing paired, "Find TVs" is.
-            if !(searching || adding || Demo.tvScreen == "find") {
+            if searching || adding || Demo.tvScreen == "find" {
+                results
+            } else {
                 BodyText(text: "Make sure the TV is on and on the same Wi-Fi, then look for it.")
                 TButton(action: { searching = true }) { Text("Find TVs").frame(maxWidth: .infinity, minHeight: 48) }
                     .accessibilityIdentifier("find-tvs")
-            } else {
-                Group {
-                    if found.isEmpty {
-                        BodyText(text: "Searching on the Wi-Fi… Make sure the TV is on and on the same network.")
-                        BodyText(text: "If nothing shows up: Settings > Home Hub > Local Network must be on.", color: term.dim)
-                    } else {
-                        BodyText(text: "Tap your TV to pair:")
-                        ForEach(found, id: \.self) { tv in
-                            let already = vm.tvs.contains { $0.name == tv.name }
-                            TButton(action: { vm.startPairing(tv) }) {
-                                Text(already ? "\(tv.name) (paired – pair again)" : tv.name).frame(maxWidth: .infinity, minHeight: 48)
-                            }
-                            .accessibilityIdentifier("tv-" + tv.name)
-                        }
-                    }
-                }
-                .task {
-                    if Demo.enabled {
-                        found = [FoundTv(name: "Living room stick", host: "192.0.2.10"), FoundTv(name: "Bedroom TV", host: "192.0.2.11")]
-                        return
-                    }
-                    for await list in discoverTvs() { found = list }
-                }
             }
-            if adding { TButton(kind: .text, action: vm.cancelAddTv) { Text("Cancel") } }
+            if adding { TButton(kind: .text, action: { vm.cancelAddTv() }) { Text("Cancel") } }
         }
+    }
+
+    /// The TVs found so far; the search runs while this is shown and stops when it goes away.
+    private var results: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if found.isEmpty {
+                BodyText(text: "Searching on the Wi-Fi… Make sure the TV is on and on the same network.")
+                BodyText(text: "If nothing shows up: Settings > Home Hub > Local Network must be on.", color: term.dim)
+            } else {
+                BodyText(text: "Tap your TV to pair:")
+                ForEach(found, id: \.self) { tv in row(tv) }
+            }
+        }
+        .task {
+            if Demo.enabled {
+                found = [FoundTv(name: "Living room stick", host: "192.0.2.10"), FoundTv(name: "Bedroom TV", host: "192.0.2.11")]
+                return
+            }
+            for await list in discoverTvs() { found = list }
+        }
+    }
+
+    private func row(_ tv: FoundTv) -> some View {
+        let already = vm.tvs.contains { $0.name == tv.name }
+        let label = already ? "\(tv.name) (paired – pair again)" : tv.name
+        return TButton(action: { vm.startPairing(tv) }) { Text(label).frame(maxWidth: .infinity, minHeight: 48) }
+            .accessibilityIdentifier("tv-" + tv.name)
     }
 }
 
@@ -117,7 +124,7 @@ struct PairingScreen: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        FindFrame(status: "Pairing", onCancel: vm.cancelPairing) {
+        FindFrame(status: "Pairing", onCancel: { vm.cancelPairing() }) {
             switch state {
             case .starting(let tv):
                 BodyText(text: "Contacting \(tv.name)…")
