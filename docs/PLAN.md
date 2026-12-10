@@ -272,7 +272,7 @@ voice search, importing the Android phone's QR code with the Camera app, the app
   If the weekly refresh turns out to be annoying: a paid Apple developer account (TestFlight builds last 90 days,
   no MacBook, and the multicast entitlement becomes possible).
 - **Releases:** the IPA is attached to a GitHub release; one version number for both apps; a tag only when the user
-  asks.
+  asks. v0.1.0 (2026-12-10): a draft release with the first iPhone IPA, to be published once it works on the iPhone.
 
 ### Later (only when wanted)
 - Time schedules: none in use (checked 2026-11-10). If wanted, they run on the device (`Schedule.*`), no server needed
