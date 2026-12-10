@@ -8,8 +8,9 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
-    timeout-minutes: 45
+    # macos-latest (arm64) kept dropping jobs for capacity on 2026-12-10; the Intel image is supported until 2027-08.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
