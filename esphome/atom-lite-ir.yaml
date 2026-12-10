@@ -4,6 +4,7 @@
 #   IR LED (built in)        GPIO12, behind the top cover (not used: too weak)
 #   Grove port signal pins   GPIO32 and GPIO26
 #   Unit IR: LED on GPIO26 (yellow wire), receiver on GPIO32 (white wire)
+#   Seeed Grove IR Emitter (since 2026-11-24): signal on GPIO26 too (its yellow wire), same firmware.
 #
 # Flow:
 #   1. Flashed; volume, mute and power confirmed on the A-9050 (2026-11-11).
@@ -46,16 +47,17 @@ web_server:
     username: !secret web_username
     password: !secret web_password
 
-# --- IR out (built-in LED) ---------------------------------------------------
-# Everything is sent through the Unit IR's LED (Grove yellow wire), which can sit right at the
-# amp's IR window on a Grove cable. The ATOM's built-in LED (GPIO12) is not used: it is too weak
-# to reach the amp from a hidden spot, and so is the Unit's, hence the cable.
+# --- IR out (Grove port) ------------------------------------------------------
+# Everything is sent through the Seeed Grove IR Emitter (TSAL6200, narrow beam, several metres): aim it between the
+# amp and the TV. The ATOM's built-in LED (GPIO12) and the Unit IR's LED (GPIO26) were too weak for both from one spot.
+# A faulty Grove cable looked like a dead emitter (2026-11-24): check with a phone's selfie camera, which shows IR.
 remote_transmitter:
   pin: GPIO26
   carrier_duty_percent: 50%
   non_blocking: true
 
-# --- IR in (Unit IR receiver, GPIO32) - off: only needed to capture a remote. It also hears
+# --- IR in (Unit IR receiver, GPIO32) - off: only needed to capture a remote, with the Unit IR plugged in instead of
+# the emitter. It also hears
 # every code the bridge sends itself and logs it in many formats, which costs time. To capture,
 # uncomment, flash, and read the log (web page or `esphome logs`).
 # remote_receiver:

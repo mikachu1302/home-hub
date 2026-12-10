@@ -39,10 +39,11 @@ After the first flash, updates and logs go over Wi-Fi (`esphome run` lists the d
 
 ## 4. Place and test
 
-Everything is sent through the **Unit IR's LED** (the ATOM's built-in one is not used). Its range is short, so put the
-Unit IR right at the amp's IR window (a longer Grove cable lets the ATOM hide elsewhere). Open `http://<bridge address>/`
-(login: `web_username` / `web_password` from `secrets.yaml`); **Test IR LED** makes the Unit's LED glow for 3 s, visible
-through a phone camera, for aiming.
+Everything is sent through the Grove port's GPIO26: since 2026-11-24 a **Seeed Grove IR Emitter** (TSAL6200, several
+metres, narrow beam: aim it so it reaches the amp and the TV), before that the Unit IR's LED, whose range is short (it
+had to sit right at the amp's IR window). The ATOM's built-in LED is not used. The emitter needs no firmware change. Open `http://<bridge address>/`
+(login: `web_username` / `web_password` from `secrets.yaml`); **Test IR LED** makes the LED glow for 3 s, visible
+through a phone's selfie camera, for aiming. No glow at all: check the Grove cable first (a faulty one did exactly that).
 
 All amp keys are confirmed on the A-9050 (codes: docs/PROTOCOLS.md).
 

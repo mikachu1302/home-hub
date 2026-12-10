@@ -105,6 +105,7 @@ From a wireframe round (variants: one long list, tabs, tiles + amp bar, menu fir
 |---|---|---|
 | M5Stack ATOM Lite | **running since 2026-11-11** | built-in IR LED (GPIO12, behind the top cover), short range: place it close to the amp, top facing it |
 | M5Stack **Unit IR (U002)** (plugs into the Grove port, no soldering) | **running since 2026-11-14** | receiver (captured the amp remote) and a second IR emitter, about as weak as the ATOM's; on a longer Grove cable it can sit right at the amp's IR window. A bare TSOP38238 would also work but needs wiring: power it from 3V3, never 5V |
+| Seeed **Grove IR Emitter** (TSAL6200) + Grove cable | **running since 2026-11-24** | replaces the Unit IR as the sender, same pin (GPIO26), no firmware change; narrow beam, several metres: aim it so it reaches the amp and the TV. The first Grove cable was faulty |
 | USB-C cable + USB charger | have? | permanent power for the bridge |
 | External IR LED + transistor | *later, only if range is bad* | |
 
@@ -197,10 +198,68 @@ only reaches them once the iOS app exists.
 
 - [x] Design pass: tv-remote's look (docs/DESIGN.md), 2026-11-17; one header on every page, Settings as overview + pages,
       HDMI switch as its own page, menu Edit (order, names, new page), custom pages from blocks, app icon (pixel h)
-- [ ] Start iOS after the design pass
-- [ ] The iOS app reads/writes the same setup link (docs/SHARING.md) and runs spec/fixtures/setup-share.json
-- [ ] The iOS app gets the same tripwire as `ShareTest.everySettingIsClassifiedExactlyOnce`: every stored key
-      classified household or personal
+#### The port, step by step (planned 2026-12-10)
+
+Decided with the user on 2026-12-10: full parity (custom pages, editor and actions too); all steps get done, so
+their order is only a working order; Home Hub replaces TV Remote on the iPhone; iOS 16 minimum (the iPhone 13 mini
+runs current iOS); work on `main`, the iOS workflow runs on changes in `ios/` and `spec/`.
+
+Two native apps in this repo (`android/`, `ios/`), no Kotlin Multiplatform: the Android core works, the UI would be
+written twice either way, and there is no Mac to debug a shared build. What keeps the two apps the same is the
+contract: `docs/PROTOCOLS.md`, `docs/SHARING.md` and `spec/fixtures/`. Rules for working on both: AGENTS.md,
+"Android and iOS".
+
+**Step 0 – get Android ready to be copied**
+- [ ] Close the open Android checks: the "all on" action on the real devices, the emitter's position (amp and TV
+      from one spot)
+- [ ] Fixtures for what has none: a page with an action in `setup-share.json`, the IR key list (bridge button names),
+      the palettes (ids and colours)
+- [ ] Move the step logic of an action (order, waits, what a failed step does) out of `HomeViewModel` into `core/`,
+      with a fixture, so iOS does not copy it by reading the view model
+
+**Step 1 – skeleton and core** (no iPhone needed)
+- [ ] `ios/Package.swift` with `HomeHubCore`, mirroring `core/` file by file; `swift test` runs every file in
+      `spec/fixtures/` on Linux
+- [ ] The tripwire: the Swift version of `ShareTest.everySettingIsClassifiedExactlyOnce`
+- [ ] `tools/port_data_to_swift.py`: palettes, glyphs, output icons, IR key lists and the app catalogue generated
+      from the Kotlin sources, never copied by hand; a test fails when the generated file is out of date
+- [ ] `ios/project.yml` (XcodeGen, iOS 16+), `.github/workflows/ios.yml` on a macOS runner: core tests, app and UI
+      tests on an iPhone 13 mini simulator, screenshots of every screen, unsigned IPA
+- [ ] Demo mode (made-up devices, no network) for the screenshots and UI tests
+- [ ] Install the first IPA (an empty app is enough) on the iPhone 13 mini with AltStore and refresh it once: AltStore
+      was never tried with tv-remote, so check it before building on it
+
+**Step 2 – first slice on the iPhone**
+- [ ] The LAN-only HTTP client (same address check, same fixtures), Keychain for credentials, storage
+- [ ] Menu, Switches (rooms, icons, timers, edit mode), Settings with Devices and Look
+- [ ] Import the setup link (QR code and paste): the second phone gets the household without typing anything
+- [ ] Install on the iPhone 13 mini and switch a real output
+
+**Step 3 – IR and TV**
+- [ ] IR Bridge client (digest login), the Amplifier, TV (IR) and HDMI Switch pages
+- [ ] The Android TV page: copy `TVRemoteCore` and `Platform/` from tv-remote's `ios/` (as `tv/` came over on Android)
+- [ ] Find devices by probing the /24; Wake-on-LAN also to the TV's own address (no multicast entitlement)
+
+**Step 4 – the rest**
+- [ ] Custom pages, blocks, actions, menu Edit
+- [ ] Share from the iPhone (show the QR code), "Include passwords"
+- [ ] App icon per palette (the user picks it: iOS shows an alert on every change)
+- [ ] `docs/iPhone-Installation.md`, adapted from tv-remote's
+
+#### Releases and installing
+
+- **Android:** the debug APK over adb, as now. Android signs it with the laptop's automatic debug key
+  (`~/.android/debug.keystore`): an update must carry the same key, so keep a backup of that file. Without it (new
+  laptop) the app has to be uninstalled first, which deletes its settings and pairing (the setup comes back by
+  importing a share link).
+- [ ] Later (the user's call, 2026-12-10, not urgent): a release build signed with Home Hub's own key, the key backed
+      up outside the laptop, so a lost debug key never costs the settings.
+- **iPhone:** the unsigned IPA from CI on the same release, installed with AltStore and a free Apple ID. The app
+  expires after 7 days unless AltStore refreshes it over Wi-Fi from the MacBook; settings and the pairing survive.
+  If the weekly refresh turns out to be annoying: a paid Apple developer account (TestFlight builds last 90 days,
+  no MacBook, and the multicast entitlement becomes possible).
+- **Releases:** the IPA is attached to a GitHub release; one version number for both apps; a tag only when the user
+  asks.
 
 ### Later (only when wanted)
 - Time schedules: none in use (checked 2026-11-10). If wanted, they run on the device (`Schedule.*`), no server needed
@@ -218,7 +277,7 @@ only reaches them once the iOS app exists.
 
 ## Risks and notes
 
-- **IR range.** The ATOM Lite LED is a single weak LED: in the first test it only worked from close up. Place it near the amp's IR window, top facing it; the Unit IR's LED is about as weak. 40 mA pin drive did not help. Next options: the Unit IR on a longer Grove cable right at the IR window, or a stick-on emitter.
+- **IR range.** The ATOM Lite LED is a single weak LED: in the first test it only worked from close up. Place it near the amp's IR window, top facing it; the Unit IR's LED is about as weak. 40 mA pin drive did not help. Since 2026-11-24 the Seeed Grove IR Emitter sends instead; still to check: amp and TV both react from one spot.
 - **IR is one-way.** No state feedback from the amp.
 - **Plain HTTP.** The bridge and Shelly traffic is unencrypted. Acceptable on the LAN and inside WireGuard. Do not expose either to the internet directly.
 - **Fixed addresses.** Use DHCP reservations in the FRITZ!Box (or mDNS names) so the app does not break when addresses change.

@@ -105,7 +105,10 @@ byte, `(~k << 8) | k`. The codes live in `esphome/atom-lite-ir.yaml`.
 
 **Range:** the ATOM Lite's built-in LED and the Unit IR's LED (Grove yellow wire, GPIO26; receiver on white, GPIO32)
 both reach only a short distance. Raising the pin drive from 20 to 40 mA made no real difference (tested, reverted).
-So the firmware sends everything through the Unit IR, which sits right at the amp's IR window on a Grove cable.
+So the firmware sent everything through the Unit IR, right at the amp's IR window on a Grove cable. Since 2026-11-24 a
+**Seeed Grove IR Emitter** (TSAL6200, narrow beam of about ±17°, several metres) takes its place on the same pin
+(GPIO26, yellow wire; same firmware), aimed so it reaches the amp and the TV from one spot. A faulty Grove cable first
+looked like a dead emitter: check with "Test IR LED" on the bridge's web page and a phone's selfie camera, which shows IR.
 
 ## Hisense TV (58A6FG, VIDAA)
 
