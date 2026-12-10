@@ -41,7 +41,7 @@ final class StoreTests: XCTestCase {
         store.appIcon = "nord"
         store.pairedTvs = [PairedTv(name: "Stick", host: "192.0.2.10", pin: "made-up")]
         store.activeTv = 0
-        let written = Set(defaults.dictionaryRepresentation().keys).intersection(Set(defaults.persistentDomain(forName: suite)?.keys ?? [:].keys))
+        let written = Set((defaults.persistentDomain(forName: suite) ?? [:]).keys.map { $0 })
         let known = Set(SettingKey.allCases.map(\.rawValue))
         XCTAssertTrue(written.isSubset(of: known), "unclassified keys: \(written.subtracting(known))")
     }
