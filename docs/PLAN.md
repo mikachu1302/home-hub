@@ -212,7 +212,7 @@ Decided (the user's call): **Hisense's client certificate is imported in the app
 - [x] On the real TV from the Android phone (2026-12-12): import, pairing, keys
 - [x] iOS: the same, written without a Mac (demo mode: `-demoHisense remote|standby|pairing|setup`,
       `-demoHisensePage 0|1`)
-- [ ] iOS: first CI run of the new code (build, tests, screenshots) after the next push
+- [x] iOS: first CI run of the new code: build, tests and screenshots pass (2026-12-12)
 - [x] Real TV, Android: no more prompt on the TV from the Android TV page's volume keys (the user, 2026-12-12)
 - [ ] Real TV, Android: token after 7 days (refresh)
 - [ ] Real TV: does it accept the phone's own client id? (The app falls back to the TV's MAC as the id, which the probe
