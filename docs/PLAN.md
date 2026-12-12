@@ -310,6 +310,7 @@ voice search, importing the Android phone's QR code with the Camera app, the app
   no MacBook, and the multicast entitlement becomes possible).
 - **Releases:** the IPA is attached to a GitHub release; one version number for both apps; a tag only when the user
   asks. v0.1.0 (2026-12-10): a draft release with the first iPhone IPA, to be published once it works on the iPhone.
+  v0.2.0 (2026-12-12): the TV page over the network, the Look options, status lines in the menu; also a draft with the IPA.
 
 ### Later (only when wanted)
 - Time schedules: none in use (checked 2026-11-10). If wanted, they run on the device (`Schedule.*`), no server needed
