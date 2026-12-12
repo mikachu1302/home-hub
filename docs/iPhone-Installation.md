@@ -1,7 +1,7 @@
 # Home Hub auf dem iPhone installieren
 
 Anleitung für ein iPhone (zum Beispiel das iPhone 13 mini) mit einem MacBook. Es kostet nichts.
-Stand: 10. Dezember 2026, nach der AltStore-Dokumentation (Links ganz unten). Übernommen aus der Anleitung von TV Remote.
+Stand: 12. Dezember 2026, nach der AltStore-Dokumentation (Links ganz unten). Übernommen aus der Anleitung von TV Remote.
 
 ## Worum es geht
 
@@ -57,7 +57,9 @@ neu mit dem Stick.
 ## Schritt 4: die App laden und installieren
 
 1. Die Datei `HomeHub-unsigned.ipa` kommt als Release auf GitHub (`https://github.com/mikachu1302/home-hub/releases`)
-   oder direkt per Nachricht. Auf dem **iPhone** in Safari öffnen bzw. antippen und „Laden“ wählen. Die Datei liegt
+   oder direkt per Nachricht. Solange ein Release noch ein **Entwurf** ist, sieht man es nur, wenn man bei GitHub als
+   Besitzer angemeldet ist. Am einfachsten: auf dem **MacBook** im Browser (angemeldet) laden und per **AirDrop** ans
+   iPhone schicken, oder direkt auf dem **iPhone** in Safari öffnen und „Laden“ wählen. Die Datei liegt
    danach in der App **Dateien** im Ordner **Downloads**.
 2. **AltStore** öffnen → unten **„My Apps"** → oben links auf das **„+"** → die Datei `HomeHub-unsigned.ipa`
    auswählen → bei Nachfrage mit der Apple-ID anmelden.
@@ -77,7 +79,20 @@ neu mit dem Stick.
    **Settings → Share → Paste link** antippen.
 3. **Den Stick koppeln** (das geht nicht über den QR-Code, jedes Handy koppelt sich selbst): Seite **„Android TV"** →
    **„Find TVs"** → auf den Stick tippen → den **Code mit 6 Zeichen** vom Fernseher eingeben → **„Pair"**.
-4. Fertig. Zurück zum Menü geht es mit der kleinen Pfeiltaste oben links oder durch Wischen vom linken Rand.
+4. **Den Hisense-Fernseher einrichten** (Seite „TV“; auch das geht nicht über den QR-Code, nur die Adresse des Fernsehers
+   kommt mit der Einrichtung mit):
+   1. Die **Zertifikatsdatei von Hisense** (PEM, mit Zertifikat und Schlüssel in einer Datei oder in zwei) aufs iPhone
+      bringen, zum Beispiel per AirDrop oder in die Dateien-App. Sie gehört Hisense, liegt nicht im Repository, nicht in der
+      App und wird nie geteilt.
+   2. In Home Hub **Settings → TV**, Abschnitt **„Remote control“** → bei „Certificate“ auf **„Import“** → die Datei(en)
+      auswählen. Bei zwei Dateien beide zusammen auswählen. Danach steht dort eine Zeile mit dem Zertifikat und seiner Gültigkeit statt „Not imported“;
+      es liegt verschlüsselt im Schlüsselbund des iPhones.
+   3. Auf die Seite **„TV“** gehen und **„Pair with the TV“** antippen (oder in Settings → TV bei „Pairing“ auf „Pair“).
+   4. Der Fernseher zeigt für **ein paar Sekunden einen 4-stelligen Code**. Sofort eingeben; sobald die vierte Ziffer drin
+      ist, wird er gesendet. War der Code falsch oder zu spät, kommt ein neuer.
+   5. Danach zeigt die Seite die Fernbedienung, und im Menü steht der Zustand des Fernsehers („On · …“ oder „Standby“).
+      Diese Seite schaltet **echte** Geräte: Fernseher an/aus, Eingänge und Lautstärke wirken sofort.
+5. Fertig. Zurück zum Menü geht es mit der kleinen Pfeiltaste oben links oder durch Wischen vom linken Rand.
 
 Die App ist auf Englisch.
 
@@ -113,6 +128,11 @@ ersetzt die alte; Einstellungen und Kopplung bleiben normalerweise erhalten.
 - **„Can't reach the TV, retrying" oder „Can't reach the devices":** Gerät an? Gleiches WLAN (oder unterwegs das VPN an)?
   „Lokales Netzwerk" für Home Hub erlaubt? Tippen auf die Statuszeile bzw. „Try now" versucht es sofort neu.
 - **Pairing schlägt fehl:** dem Fernseher einen Moment geben und nochmal. Der Fernseher zeigt dann einen neuen Code.
+- **Seite „TV“ sagt „Certificate missing“:** Settings → TV → „Remote control“ → „Import“ (Schritt 5.4). **„Not paired yet“:**
+  „Pair with the TV“. **„Pair again“ / „TV certificate changed“:** die Kopplung ist abgelaufen oder der Fernseher hat ein neues
+  Zertifikat; einfach nochmal koppeln.
+- **Zertifikat wird abgelehnt:** die Datei muss genau ein Zertifikat und einen privaten Schlüssel enthalten (PEM, mit den
+  Zeilen `-----BEGIN …-----`). Der Hinweis in der App sagt, was fehlt.
 
 **Wichtig:** Die iPhone-App ist neu. Sie wurde in einer Testumgebung mit nachgebauten Geräten geprüft, aber noch nicht
 an einem echten iPhone mit den echten Schaltern, der IR Bridge und dem Stick. Wenn irgendwo eine Fehlermeldung erscheint, bitte ein Foto oder den Text
