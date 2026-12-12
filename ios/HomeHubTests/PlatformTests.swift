@@ -89,10 +89,45 @@ final class IdentityTests: XCTestCase {
         SecIdentityCopyCertificate(first, &a)
         SecIdentityCopyCertificate(second, &b)
         XCTAssertEqual(SecCertificateCopyData(try XCTUnwrap(a)) as Data, SecCertificateCopyData(try XCTUnwrap(b)) as Data)
-        XCTAssertEqual(SecCertificateCopySubjectSummary(try XCTUnwrap(a)) as String?, "tvremote")
+        // A certificate named after itself: "homehub-" and eight hex digits.
+        let name = SecCertificateCopySubjectSummary(try XCTUnwrap(a)) as String?
+        XCTAssertNotNil(name?.range(of: "^homehub-[0-9a-f]{8}$", options: .regularExpression), name ?? "nil")
         let key = try XCTUnwrap(DER.parseRSAPublicKey(try Identity.publicKeyPKCS1()))
         XCTAssertEqual(key.modulus.count, 256)
         XCTAssertEqual(key.exponent, [1, 0, 1])
+    }
+
+    func testAnIdentityNamedTvremoteIsReplacedOnceAndANewOneIsLeftAlone() throws {
+        func name() throws -> String? {
+            var cert: SecCertificate?
+            SecIdentityCopyCertificate(try Identity.identity(), &cert)
+            return SecCertificateCopySubjectSummary(try XCTUnwrap(cert)) as String?
+        }
+        // The first builds named every certificate "tvremote".
+        Identity.remove()
+        try Identity.create(commonName: Identity.legacyName)
+        defer { Identity.remove() }
+        XCTAssertEqual(try name(), "tvremote")
+        let legacyName = pairingClientName(certificate: try Identity.certificateDER())
+
+        try Identity.renewLegacy()
+        let renewed = try XCTUnwrap(try name())
+        XCTAssertNotNil(renewed.range(of: "^homehub-[0-9a-f]{8}$", options: .regularExpression), renewed)
+        XCTAssertNotEqual(pairingClientName(certificate: try Identity.certificateDER()), legacyName, "a new certificate is a new name")
+
+        // Done once: the next pairing keeps the certificate it has.
+        let before = try Identity.certificateDER()
+        try Identity.renewLegacy()
+        XCTAssertEqual(try Identity.certificateDER(), before)
+        XCTAssertEqual(try name(), renewed)
+    }
+
+    func testOnlyTheHandshakeAlertsAboutOurCertificateCountAsTheStickRefusingIt() {
+        XCTAssertTrue(isRejectedCertificate(NWError.tls(-9828)), "certificate unknown")
+        XCTAssertTrue(isRejectedCertificate(NWError.tls(-9824)), "bad certificate")
+        XCTAssertFalse(isRejectedCertificate(NWError.tls(-9810)), "handshake failure: anything else could be wrong")
+        XCTAssertFalse(isRejectedCertificate(NWError.posix(.ECONNREFUSED)))
+        XCTAssertFalse(isRejectedCertificate(ConnectionError(message: "The TV did not answer")))
     }
 }
 
@@ -148,6 +183,50 @@ final class TlsTests: XCTestCase {
 }
 
 final class RemoteConnectionTests: XCTestCase {
+    private func pin(of tv: FakeTv) async throws -> String {
+        let probe = try TLSConnection(host: "127.0.0.1", port: tv.port, pin: nil)
+        try await probe.connect(timeout: 60)
+        defer { probe.close() }
+        return SHA256.hex([UInt8](try XCTUnwrap(probe.serverCertificate)))
+    }
+
+    func testAStickThatHangsUpWithoutAWordNeverMakesTheLinkUp() async throws {
+        // What a stick does with a phone it does not know: it finishes the handshake, then closes.
+        let tv = try FakeTv { connection, _ in
+            connection.stateUpdateHandler = { state in if case .ready = state { connection.cancel() } }
+            if case .ready = connection.state { connection.cancel() } // already there before the handler was set
+        }
+        try await tv.start()
+        defer { tv.stop() }
+        let heard = Locked(0), closed = Locked(0)
+        let connection = try await RemoteConnection.open(
+            host: "127.0.0.1", port: tv.port, pin: try await pin(of: tv), appVersion: "9.9",
+            onState: { _ in }, onClosed: { _ in closed.mutate { $0 += 1 } }, onFirstMessage: { heard.mutate { $0 += 1 } }
+        )
+        defer { connection.close() }
+        try await waitUntil { closed.value == 1 }
+        XCTAssertEqual(heard.value, 0)
+    }
+
+    func testTheLinkIsUpFromTheSticksFirstMessageAndOnlyOnce() async throws {
+        let tv = try FakeTv { connection, _ in
+            var ping = PbWriter()
+            ping.message(Field.pingRequest) { $0.varint(1, 7) }
+            for _ in 0..<2 { connection.send(content: Data(frame(ping.toBytes())), completion: .idempotent) }
+        }
+        try await tv.start()
+        defer { tv.stop() }
+        let heard = Locked(0)
+        let connection = try await RemoteConnection.open(
+            host: "127.0.0.1", port: tv.port, pin: try await pin(of: tv), appVersion: "9.9",
+            onState: { _ in }, onClosed: { _ in }, onFirstMessage: { heard.mutate { $0 += 1 } }
+        )
+        defer { connection.close() }
+        try await waitUntil { heard.value >= 1 }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(heard.value, 1)
+    }
+
     func testHandshakePingKeysTextAndStateWorkOverTls() async throws {
         let received = Locked<[PbMessage]>([])
         let tv = try FakeTv { connection, _ in
@@ -216,6 +295,7 @@ final class PairingTests: XCTestCase {
         let outcome = Locked<String?>(nil)
         let expectedHash = Locked<[UInt8]?>(nil)
         let code = Locked<[UInt8]>([0, 0x2B, 0x3C]) // first byte is filled in once the keys are known
+        let requestName = Locked<String?>(nil)
 
         let tv = try FakeTv { connection, tv in
             func reply(_ build: (inout PbWriter) -> Void) {
@@ -226,7 +306,10 @@ final class PairingTests: XCTestCase {
                 connection.send(content: Data(frame(w.toBytes())), completion: .idempotent)
             }
             readFrames(connection) { msg in
-                if msg.has(10) { reply { $0.message(11) { _ in } } }
+                if msg.has(10) {
+                    requestName.mutate { $0 = msg.message(10)?.string(2) }
+                    reply { $0.message(11) { _ in } }
+                }
                 else if msg.has(20) { reply { $0.message(20) { _ in } } }
                 else if msg.has(30) {
                     reply { $0.message(31) { _ in } }
@@ -265,6 +348,8 @@ final class PairingTests: XCTestCase {
         let ok = try await session.finish(code: hex)
         XCTAssertTrue(ok)
         XCTAssertEqual(outcome.value, "ok")
+        // The stick lists this phone under a name made of its own certificate.
+        XCTAssertEqual(requestName.value, pairingClientName(certificate: try Identity.certificateDER()))
         var serverCert: SecCertificate?
         SecIdentityCopyCertificate(try Identity.identity(), &serverCert)
         XCTAssertEqual(session.serverPin, SHA256.hex([UInt8](SecCertificateCopyData(try XCTUnwrap(serverCert)) as Data)))

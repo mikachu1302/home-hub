@@ -284,10 +284,13 @@ The same protocol Google's own remote uses. Reference: `tronikos/androidtvremote
   on (TLS alert `certificate unknown` right after the handshake). Which of the two names the stick goes by is not
   known. The Android app now lists itself as "Home Hub" and four hex digits of its certificate (`pairingClientName`)
   and gets a certificate named after itself (`CN=homehub-<random>`); an old "tvremote" identity is replaced once, when
-  the user pairs. **Not verified on the real stick yet:** that both phones stay paired. The iPhone keeps the old names
-  until it is ported (docs/PLAN.md).
+  the user pairs. **Not verified on the real stick yet:** that both phones stay paired. The iPhone app does the same
+  (`pairingClientName` in the core, the same cases in `spec/fixtures/pairing-name.json`; `Identity.renewLegacy`); a
+  build with it changes nothing for a pairing that works, the identity is replaced only when the user pairs again.
 - **"Pair again":** a connection that the stick closes before it has sent a single message, three times in a row, shows
   "Pair again" (menu, page, chip); the loop keeps retrying (0.5 s … 8 s) and the link is up only from the first message.
+  On iOS a handshake alert about the client certificate (bad, unsupported, revoked, expired, unknown, access denied)
+  counts the same, in case the stick says it before the connection is ready (TLS 1.2).
 - If something here turns out wrong on the real stick, fix this section too.
 
 **In Home Hub:** the stick sees the client as "Home Hub" (pairing service name, configure vendor and package;

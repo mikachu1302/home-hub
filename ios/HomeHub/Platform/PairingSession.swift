@@ -35,12 +35,14 @@ final class PairingSession {
     private func send(_ payload: [UInt8]) { connection?.send(frame(payload)) }
 
     func start() async throws {
+        // A "tvremote" identity from the first builds is replaced once, before the connection takes it (Identity).
+        try Identity.renewLegacy()
         // Home Hub's LAN rule (AGENTS.md): resolved and checked first, like every other connection.
         let conn = try TLSConnection(host: try await LanHttp.resolveLan(host), port: port, pin: nil)
         connection = conn
         do {
             try await conn.connect(timeout: connectTimeout)
-            send(PairingMessages.pairingRequest())
+            send(PairingMessages.pairingRequest(clientName: pairingClientName(certificate: try Identity.certificateDER())))
             _ = try await next(PairingMessages.requestAckField)
             send(PairingMessages.options())
             _ = try await next(PairingMessages.optionsField)

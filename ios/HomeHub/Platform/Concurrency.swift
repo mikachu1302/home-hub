@@ -14,6 +14,15 @@ final class OnceFlag: @unchecked Sendable {
     }
 }
 
+/// A yes/no that any thread may set and read (once set it stays set).
+final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    func set() { lock.lock(); value = true; lock.unlock() }
+    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
+}
+
 /// Runs async work one item after another, in the order `enqueue` was called (an actor alone does not keep that order
 /// across awaits): IR keys reach the bridge, and volume steps the TV, in the order they were pressed.
 final class SerialQueue: @unchecked Sendable {

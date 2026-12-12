@@ -1,0 +1,8 @@
+{
+  "description": "The name the Android TV stick lists a phone under: 'Home Hub ' and the first four hex digits (upper case) of the SHA-256 of the phone's certificate. The input is made-up text whose UTF-8 bytes stand for the certificate's DER.",
+  "cases": [
+    { "name": "one phone", "input": "made-up certificate one", "expected": "Home Hub 358E" },
+    { "name": "another phone gets another name", "input": "made-up certificate two", "expected": "Home Hub 5247" },
+    { "name": "no certificate bytes at all", "input": "", "expected": "Home Hub E3B0" }
+  ]
+}

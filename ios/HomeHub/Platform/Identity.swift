@@ -15,15 +15,55 @@ enum Identity {
     private static let label = "tvremote-client"
     private static let tag = Data("io.github.mikachu1302.tvremote.client".utf8)
     private static let lock = NSLock()
+    /// tv-remote named every phone's certificate this (Android's `LEGACY_SUBJECT`); see `renewLegacy`.
+    static let legacyName = "tvremote"
 
     /// The identity (certificate plus private key), created on first use.
     static func identity() throws -> SecIdentity {
         lock.lock()
         defer { lock.unlock() }
+        return try findOrCreate()
+    }
+
+    private static func findOrCreate() throws -> SecIdentity {
         if let existing = find() { return existing }
-        try create()
+        try create(commonName: newCommonName())
         guard let created = find() else { throw IdentityError.certificate("the new identity was not found in the Keychain") }
         return created
+    }
+
+    /// "homehub-" and eight random hex digits: a certificate named after itself, so two phones are never "tvremote" twice.
+    private static func newCommonName() -> String {
+        "homehub-" + (0..<4).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+    }
+
+    /// tv-remote's identity was called "tvremote" on every phone (the first Home Hub builds' still is). A stick that tells
+    /// its clients apart by that name keeps only one of two phones, so a pairing replaces such an identity once with one
+    /// named after itself. Sticks paired with the old one are paired again from the page (it says "Pair again").
+    /// Called when a pairing starts (a user action), never on its own: an update leaves a working pairing alone.
+    static func renewLegacy() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        var cert: SecCertificate?
+        guard SecIdentityCopyCertificate(try findOrCreate(), &cert) == errSecSuccess, let cert,
+              SecCertificateCopySubjectSummary(cert) as String? == legacyName else { return }
+        remove()
+        try create(commonName: newCommonName())
+    }
+
+    /// The DER bytes of our certificate (what the pairing name is made of).
+    static func certificateDER() throws -> [UInt8] {
+        var cert: SecCertificate?
+        guard SecIdentityCopyCertificate(try identity(), &cert) == errSecSuccess, let cert else {
+            throw IdentityError.certificate("no certificate in the identity")
+        }
+        return [UInt8](SecCertificateCopyData(cert) as Data)
+    }
+
+    /// Deletes the certificate and the key. (Internal: the tests start from a clean Keychain with it.)
+    static func remove() {
+        SecItemDelete([kSecClass as String: kSecClassCertificate, kSecAttrLabel as String: label] as CFDictionary)
+        SecItemDelete([kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: tag] as CFDictionary)
     }
 
     /// Our public key in PKCS#1 form (what the pairing secret hashes).
@@ -56,7 +96,8 @@ enum Identity {
         return (item as! SecIdentity)
     }
 
-    private static func create() throws {
+    /// Internal so that the tests can make a "tvremote" one like the first builds had.
+    static func create(commonName: String) throws {
         var error: Unmanaged<CFError>?
         let attributes: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
@@ -80,7 +121,7 @@ enum Identity {
         serial[0] = (serial[0] & 0x7F) | 0x01 // positive and not zero
         let now = Date()
         let tbs = DER.tbsCertificate(
-            commonName: "tvremote", publicKeyPKCS1: [UInt8](publicData), serial: serial,
+            commonName: commonName, publicKeyPKCS1: [UInt8](publicData), serial: serial,
             notBefore: now.addingTimeInterval(-3600), notAfter: now.addingTimeInterval(20 * 365 * 24 * 3600)
         )
         guard let signature = SecKeyCreateSignature(privateKey, .rsaSignatureMessagePKCS1v15SHA256, Data(tbs) as CFData, &error) as Data? else {

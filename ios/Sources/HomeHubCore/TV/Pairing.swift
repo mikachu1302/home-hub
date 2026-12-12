@@ -37,8 +37,8 @@ public enum PairingMessages {
         }
     }
 
-    public static func pairingRequest() -> [UInt8] {
-        outer { $0.message(fPairingRequest) { r in r.string(1, "atvremote"); r.string(2, "Home Hub") } }
+    public static func pairingRequest(clientName: String) -> [UInt8] {
+        outer { $0.message(fPairingRequest) { r in r.string(1, "atvremote"); r.string(2, clientName) } }
     }
 
     public static func options() -> [UInt8] {
@@ -52,6 +52,12 @@ public enum PairingMessages {
     public static func secret(_ hash: [UInt8]) -> [UInt8] {
         outer { $0.message(fSecret) { $0.bytes(1, hash) } }
     }
+}
+
+/// What the stick lists this phone as: "Home Hub" and four hex digits of its own certificate, so that two phones never
+/// share a name (nothing personal in it). Android's `pairingClientName`.
+public func pairingClientName(certificate: [UInt8]) -> String {
+    "Home Hub " + SHA256.hex(certificate).prefix(4).uppercased()
 }
 
 /// A big-endian unsigned number without leading zero bytes (how both sides hash the public keys).

@@ -109,6 +109,7 @@ struct CustomPageScreen: View {
             case .connecting: return ("Connecting…", term.dim)
             case .retrying: return ("Can't reach the stick, retrying", term.warn)
             case .pinChanged: return ("Certificate changed, pair again on the Android TV page", term.warn)
+            case .pairAgain: return ("The stick doesn't know this phone, pair again in Settings > Android TV", term.warn)
             case .idle: return ("Not connected", term.dim)
             }
         }
@@ -127,6 +128,7 @@ struct CustomPageScreen: View {
         if needs.hasAtv && needs.hasIr && tvVm.paired != nil {
             if tvVm.link == .retrying { Notice(text: "Can't reach the stick, retrying.") }
             if tvVm.link == .pinChanged { Notice(text: "The stick's certificate changed: pair again on the Android TV page.") }
+            if tvVm.link == .pairAgain { Notice(text: "The stick doesn't know this phone: pair again in Settings > Android TV.") }
         }
     }
 

@@ -15,13 +15,18 @@ import org.junit.Test
 class ProtocolTest {
     @Test
     fun `every phone is listed under a name of its own`() {
-        // Made-up certificate bytes. The name is "Home Hub" and four hex digits of the certificate's SHA-256.
-        val one = pairingClientName("made-up certificate one".toByteArray())
-        val two = pairingClientName("made-up certificate two".toByteArray())
-        assertTrue(one, Regex("Home Hub [0-9A-F]{4}").matches(one))
-        assertEquals(one, pairingClientName("made-up certificate one".toByteArray()))
-        assertTrue("$one / $two", one != two)
-        assertEquals("Home Hub " + sha256Hex("made-up certificate one".toByteArray()).take(4).uppercase(), one)
+        // spec/fixtures/pairing-name.json (made up; the iOS core runs the same cases): "Home Hub" and four hex digits
+        // of the certificate's SHA-256.
+        val dir = System.getProperty("fixtures") ?: error("fixtures system property not set")
+        val cases = org.json.JSONObject(java.io.File(dir, "pairing-name.json").readText()).getJSONArray("cases")
+        assertTrue(cases.length() >= 2)
+        val names = (0 until cases.length()).map { i ->
+            val c = cases.getJSONObject(i)
+            val name = pairingClientName(c.getString("input").toByteArray())
+            assertEquals(c.getString("name"), c.getString("expected"), name)
+            name
+        }
+        assertEquals("every case has a name of its own", names.size, names.toSet().size)
     }
 
     @Test

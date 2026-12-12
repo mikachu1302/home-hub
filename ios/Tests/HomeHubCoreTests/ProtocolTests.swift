@@ -66,6 +66,20 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(a, b)
     }
 
+    func testEveryPhoneIsListedUnderANameOfItsOwn() throws {
+        // spec/fixtures/pairing-name.json (made up; Android's ProtocolTest runs the same cases).
+        let names = cases("pairing-name.json").map { c -> String in
+            let name = pairingClientName(certificate: Array(c.optString("input").utf8))
+            XCTAssertEqual(name, c.optString("expected"), c.optString("name"))
+            return name
+        }
+        XCTAssertEqual(Set(names).count, names.count, "every case has a name of its own")
+        // The pairing request carries that name.
+        let request = try parsePb(PairingMessages.pairingRequest(clientName: names[0]))
+        XCTAssertEqual(request.message(10)?.string(1), "atvremote")
+        XCTAssertEqual(request.message(10)?.string(2), names[0])
+    }
+
     func testCodeParsing() {
         XCTAssertEqual(parsePairingCode(" 1A2b3C "), [0x1A, 0x2B, 0x3C])
         XCTAssertNil(parsePairingCode("1A2B3"))

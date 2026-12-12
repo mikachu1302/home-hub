@@ -172,6 +172,10 @@ Windows-Korrekturen zu Fehler -22410 und zu wiederholten Zwei-Faktor-Abfragen).
 - **Seite „TV“ sagt „Certificate missing“:** Settings → TV → „Remote control“ → „Import“ (Schritt 5.4). **„Not paired yet“:**
   „Pair with the TV“. **„Pair again“ / „TV certificate changed“:** die Kopplung ist abgelaufen oder der Fernseher hat ein neues
   Zertifikat; einfach nochmal koppeln.
+- **Android TV: „⚠ Pair again“ im Menü:** der Stick kennt dieses iPhone nicht mehr (zum Beispiel weil man ein anderes Handy
+  gekoppelt hat). Settings → Android TV → „Add a TV…“ → den Stick antippen und den Code eingeben, den der Fernseher zeigt.
+  Das iPhone meldet sich jetzt mit einem eigenen Namen („Home Hub“ und vier Zeichen), damit der Stick mehrere Handys
+  auseinanderhält.
 - **Zertifikat wird abgelehnt:** die Datei muss genau ein Zertifikat und einen privaten Schlüssel enthalten (PEM, mit den
   Zeilen `-----BEGIN …-----`). Der Hinweis in der App sagt, was fehlt.
 

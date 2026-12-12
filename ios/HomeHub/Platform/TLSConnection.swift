@@ -12,6 +12,15 @@ struct ConnectionError: Error, LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// The stick refused our certificate in the handshake (the alerts "bad", "unsupported", "revoked", "expired" and "unknown
+/// certificate", and "access denied"). With TLS 1.3 the stick instead finishes the handshake and closes without a word,
+/// which the connection's first-message check sees (`RemoteConnection`); this covers the TLS 1.2 way.
+func isRejectedCertificate(_ error: Error) -> Bool {
+    guard case .tls(let status)? = error as? NWError else { return false }
+    // errSSLPeerBadCert, ...UnsupportedCert, ...CertRevoked, ...CertExpired, ...CertUnknown, ...AccessDenied
+    return [-9824, -9825, -9826, -9827, -9828, -9832].contains(Int(status))
+}
+
 /// A connection as a stream of bytes: TLS in the app (`TLSConnection`), plain loopback TCP in the tests.
 protocol ByteLink: AnyObject {
     /// Queues `bytes` for sending; they go out in the order of the calls.

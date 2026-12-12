@@ -149,6 +149,7 @@ func stickLine(_ link: Link, _ state: TvState, _ term: TermTheme) -> (String, Co
         }
     case .retrying: return ("Not reachable", term.dim)
     case .pinChanged: return ("⚠ Certificate changed", term.warn)
+    case .pairAgain: return ("⚠ Pair again", term.warn)
     case .connecting, .idle: return ("Connecting…", term.dim)
     }
 }

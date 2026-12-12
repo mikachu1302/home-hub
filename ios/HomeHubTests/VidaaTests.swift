@@ -318,7 +318,8 @@ final class VidaaImportTests: XCTestCase {
         // The stick's own identity is another one and stays.
         var stick: SecCertificate?
         SecIdentityCopyCertificate(try Identity.identity(), &stick)
-        XCTAssertEqual(SecCertificateCopySubjectSummary(try XCTUnwrap(stick)) as String?, "tvremote")
+        let stickName = SecCertificateCopySubjectSummary(try XCTUnwrap(stick)) as String?
+        XCTAssertEqual(stickName.map { String($0.prefix(8)) }, "homehub-")
         VidaaKeychain.remove()
         XCTAssertNoThrow(try Identity.identity())
     }

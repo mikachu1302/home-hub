@@ -14,28 +14,33 @@ final class RemoteConnection {
     private var tasks: [Task<Void, Never>] = []
     private let onState: (TvState) -> Void
     private let onClosed: (Error?) -> Void
+    private let onFirstMessage: () -> Void
 
     var state: TvState { lock.lock(); defer { lock.unlock() }; return currentState }
 
     /// Connects (throws `PinMismatchError` when the TV's certificate is not the pinned one) and starts reading.
+    /// `onFirstMessage`: the stick's first message. Only then is the link up: a stick that does not know this phone
+    /// finishes the handshake and then closes without a word.
     static func open(
         host: String, port: UInt16 = remotePort, pin: String, appVersion: String,
-        onState: @escaping (TvState) -> Void, onClosed: @escaping (Error?) -> Void
+        onState: @escaping (TvState) -> Void, onClosed: @escaping (Error?) -> Void,
+        onFirstMessage: @escaping () -> Void = {}
     ) async throws -> RemoteConnection {
         // Home Hub's LAN rule (AGENTS.md): the TV's address must be on the LAN, checked after resolving it.
         let tls = try TLSConnection(host: try await LanHttp.resolveLan(host), port: port, pin: pin)
         try await tls.connect(timeout: 5)
-        let conn = RemoteConnection(tls, appVersion, onState, onClosed)
+        let conn = RemoteConnection(tls, appVersion, onState, onClosed, onFirstMessage)
         conn.startReading()
         return conn
     }
 
     private init(_ connection: TLSConnection, _ appVersion: String, _ onState: @escaping (TvState) -> Void,
-                 _ onClosed: @escaping (Error?) -> Void) {
+                 _ onClosed: @escaping (Error?) -> Void, _ onFirstMessage: @escaping () -> Void) {
         self.connection = connection
         self.appVersion = appVersion
         self.onState = onState
         self.onClosed = onClosed
+        self.onFirstMessage = onFirstMessage
     }
 
     private func startReading() {
@@ -57,10 +62,12 @@ final class RemoteConnection {
 
     private func readLoop() async {
         var frames = FrameBuffer()
+        var seenMessage = false
         do {
             while !isClosed {
                 while let payload = try frames.next() {
                     let msg = try parsePb(payload)
+                    if !seenMessage { seenMessage = true; onFirstMessage() }
                     lock.locked { lastReceived = Date() }
                     handle(msg)
                 }

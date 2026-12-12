@@ -4,7 +4,10 @@ import UIKit
 import AVFoundation
 import HomeHubCore
 
-enum Link { case idle, connecting, connected, retrying, pinChanged }
+enum Link { case idle, connecting, connected, retrying, pinChanged, pairAgain }
+
+/// After this many connections in a row that the stick closed unanswered, the link says "pair again".
+private let unansweredLimit = 3
 
 enum VoiceUi { case idle, starting, listening, unavailable }
 
@@ -55,6 +58,8 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
     private var pairingSession: PairingSession?
     private var loop: Task<Void, Never>?
     private var retryRequested = false
+    /// The connection attempt whose first message may still turn the link to connected (see `connectionLoop`).
+    private var currentAttempt: UUID?
     private var voiceHeld = false
     private var voiceStreamer: VoiceStreamer?
     private var audioLoop: Task<Void, Never>?
@@ -133,22 +138,38 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
     private func connectionLoop() async {
         var wait: UInt64 = 500
         var failures = 0
+        var unanswered = 0 // connections in a row that the stick closed before it said anything
         while !Task.isCancelled {
             guard let tv = paired else { return }
-            link = failures == 0 ? .connecting : .retrying
+            link = unanswered >= unansweredLimit ? .pairAgain : failures == 0 ? .connecting : .retrying
             let closed = OneShot()
+            let answered = Flag()
+            let attempt = UUID()
+            currentAttempt = attempt
             do {
                 let conn = try await RemoteConnection.open(
                     host: tv.host, pin: tv.pin, appVersion: appVersion,
                     onState: { [weak self] state in Task { @MainActor in self?.tvState = state } },
-                    onClosed: { _ in closed.fire() }
+                    onClosed: { _ in closed.fire() },
+                    onFirstMessage: { [weak self] in
+                        answered.set()
+                        // The link is up from the stick's first message, not from the handshake. A message that comes
+                        // after this connection ended (another attempt runs, or the page is gone) changes nothing.
+                        Task { @MainActor in if self?.currentAttempt == attempt { self?.link = .connected } }
+                    }
                 )
                 if Task.isCancelled { conn.close(); return }
                 connection = conn
-                link = .connected
-                failures = 0
-                wait = 500
                 await closed.wait()
+                if answered.isSet {
+                    failures = 0
+                    unanswered = 0
+                    wait = 500
+                } else {
+                    // The TLS handshake worked and the stick hung up without a word: it does not know this phone.
+                    failures += 1
+                    unanswered += 1
+                }
             } catch is CancellationError {
                 return
             } catch is PinMismatchError {
@@ -160,12 +181,18 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
                 return
             } catch {
                 failures += 1
-                if failures % 2 == 0 && !statusOnly { await rediscover(tv) } // the TV's address may have changed
+                if isRejectedCertificate(error) {
+                    unanswered += 1 // the stick said so in the handshake: the same as hanging up
+                } else {
+                    unanswered = 0
+                    if failures % 2 == 0 && !statusOnly { await rediscover(tv) } // the TV's address may have changed
+                }
             }
+            currentAttempt = nil
             if Task.isCancelled { return }
             connection = nil
             tvState = TvState()
-            link = .retrying
+            link = unanswered >= unansweredLimit ? .pairAgain : .retrying
             let deadline = Date().addingTimeInterval(Double(wait) / 1000)
             while Date() < deadline && !retryRequested && !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
             retryRequested = false
@@ -575,6 +602,7 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
         loop = nil
         connection?.close()
         connection = nil
+        currentAttempt = nil
         tvState = TvState()
         link = .idle
     }

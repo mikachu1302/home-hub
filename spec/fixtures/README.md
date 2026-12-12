@@ -28,4 +28,5 @@ broken answers); any other `input` is a JSON document, passed to the parser as i
 | `digest-auth.json` | `WWW-Authenticate` headers → the challenge; request values → the digest `response` |
 | `setting-keys.json` | every stored setting key and its class (household, preference, state), for both apps' tripwire tests |
 | `vidaa.json` | the Hisense TV's remote protocol: MAC spelling, protocol version → login scheme, the MQTT login, MQTT packets (bytes), the TV's messages → state, PIN answer, tokens, PEM import (its own shape, see its `description`) |
+| `pairing-name.json` | a phone's certificate bytes → the name the Android TV stick lists it under |
 | `lan-address.json` | IP address literal → whether the LAN-only client may talk to it |

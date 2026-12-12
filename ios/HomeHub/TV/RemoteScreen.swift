@@ -103,6 +103,7 @@ private func statusChips(link: Link, state: TvState, voice: VoiceUi, term: TermT
     case .connecting: chips.append(Chip(text: "connecting…", color: term.dim))
     case .retrying: chips.append(Chip(text: "can't reach the TV, retrying (tap to retry now)", color: term.warn, glyph: "link-off"))
     case .pinChanged: chips.append(Chip(text: "certificate changed, pair again", color: term.warn))
+    case .pairAgain: chips.append(Chip(text: "the stick doesn't know this phone, pair again (Settings > Android TV)", color: term.warn))
     case .idle: chips.append(Chip(text: "not connected", color: term.dim, glyph: "link-off"))
     }
     // The stick keeps reporting the last app after it went off: only an app on a stick that is on is "open".
