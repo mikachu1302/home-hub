@@ -53,6 +53,12 @@ internal fun pairingSecret(
 }
 
 /**
+ * What the stick lists this phone as: "Home Hub" and four hex digits of its own certificate, so that two phones never
+ * share a name (nothing personal in it).
+ */
+fun pairingClientName(certificate: ByteArray): String = "Home Hub " + sha256Hex(certificate).take(4).uppercase()
+
+/**
  * One pairing session. [start] makes the TV show a 6-digit code; [finish]
  * takes that code and completes the pairing. On success [serverPin] holds the
  * fingerprint of the TV's certificate, to be pinned for later connections.
@@ -72,9 +78,11 @@ class Pairing(private val host: String) {
     private fun send(payload: ByteArray) = socket!!.getOutputStream().writeFrame(payload)
 
     fun start() {
+        Identity.renewLegacy()
         val s = openTls(host, PAIRING_PORT, pin = null, timeoutMs = 10_000).also { socket = it }
         try {
-            send(outer { message(F_PAIRING_REQUEST) { string(1, "atvremote"); string(2, "Home Hub") } })
+            val name = pairingClientName(Identity.certificate().encoded)
+            send(outer { message(F_PAIRING_REQUEST) { string(1, "atvremote"); string(2, name) } })
             next(F_PAIRING_REQUEST_ACK)
             send(outer { message(F_OPTIONS) { encoding(1); varint(3, ROLE_INPUT) } })
             next(F_OPTIONS)

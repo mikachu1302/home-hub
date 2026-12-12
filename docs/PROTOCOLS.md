@@ -279,6 +279,15 @@ The same protocol Google's own remote uses. Reference: `tronikos/androidtvremote
 - **Identity:** an RSA key and self-signed certificate generated in the Android
   keystore (`Identity` in `Tls.kt`); the TV accepts any client certificate and
   remembers the one it paired with. The key never leaves the device.
+- **Two phones on one stick (2026-12-12):** tv-remote named the certificate "tvremote" and the pairing client "Home Hub"
+  on every phone. Pairing the iPhone with the stick then made it forget the Android phone, which was refused from then
+  on (TLS alert `certificate unknown` right after the handshake). Which of the two names the stick goes by is not
+  known. The Android app now lists itself as "Home Hub" and four hex digits of its certificate (`pairingClientName`)
+  and gets a certificate named after itself (`CN=homehub-<random>`); an old "tvremote" identity is replaced once, when
+  the user pairs. **Not verified on the real stick yet:** that both phones stay paired. The iPhone keeps the old names
+  until it is ported (docs/PLAN.md).
+- **"Pair again":** a connection that the stick closes before it has sent a single message, three times in a row, shows
+  "Pair again" (menu, page, chip); the loop keeps retrying (0.5 s … 8 s) and the link is up only from the first message.
 - If something here turns out wrong on the real stick, fix this section too.
 
 **In Home Hub:** the stick sees the client as "Home Hub" (pairing service name, configure vendor and package;

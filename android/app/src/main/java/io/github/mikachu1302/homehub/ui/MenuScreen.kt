@@ -186,6 +186,7 @@ private fun stickLine(link: Link, state: TvState, p: Palette): Pair<String, Colo
     }
     Link.Retrying -> "Not reachable" to p.dim
     Link.PinChanged -> "⚠ Certificate changed" to p.warn
+    Link.PairAgain -> "⚠ Pair again" to p.warn
     Link.Connecting, Link.Idle -> "Connecting…" to p.dim
 }
 

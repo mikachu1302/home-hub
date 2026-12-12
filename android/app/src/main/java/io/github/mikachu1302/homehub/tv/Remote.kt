@@ -178,10 +178,13 @@ class RemoteConnection(
     private val onClosed: (Throwable?) -> Unit,
     /** Debug logging of every message from the TV; null in release builds. */
     private val trace: ((String) -> Unit)? = null,
+    /** The first message from the stick: only then is the link up (a stick that does not know us closes at once). */
+    private val onFirstMessage: () -> Unit = {},
 ) {
     private val socket: SSLSocket = openTls(host, REMOTE_PORT, pin)
     private val out = socket.getOutputStream()
     @Volatile private var closed = false
+    private var seenMessage = false
     @Volatile var state = TvState()
         private set
 
@@ -200,6 +203,7 @@ class RemoteConnection(
             val input = socket.getInputStream()
             while (!closed) {
                 val msg = parsePb(input.readFrame())
+                if (!seenMessage) { seenMessage = true; onFirstMessage() }
                 trace?.invoke("rx " + msg.describe())
                 when {
                     msg.has(F_CONFIGURE) -> {

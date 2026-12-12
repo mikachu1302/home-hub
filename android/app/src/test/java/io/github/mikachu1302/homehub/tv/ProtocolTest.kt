@@ -14,6 +14,17 @@ import org.junit.Test
 // All values here are made up; nothing comes from a real device.
 class ProtocolTest {
     @Test
+    fun `every phone is listed under a name of its own`() {
+        // Made-up certificate bytes. The name is "Home Hub" and four hex digits of the certificate's SHA-256.
+        val one = pairingClientName("made-up certificate one".toByteArray())
+        val two = pairingClientName("made-up certificate two".toByteArray())
+        assertTrue(one, Regex("Home Hub [0-9A-F]{4}").matches(one))
+        assertEquals(one, pairingClientName("made-up certificate one".toByteArray()))
+        assertTrue("$one / $two", one != two)
+        assertEquals("Home Hub " + sha256Hex("made-up certificate one".toByteArray()).take(4).uppercase(), one)
+    }
+
+    @Test
     fun messageRoundTripsIncludingNestedAndLargeValues() {
         val bytes = PbWriter()
             .varint(1, 2)

@@ -266,6 +266,12 @@ contract: `docs/PROTOCOLS.md`, `docs/SHARING.md` and `spec/fixtures/`. Rules for
       tests on an iPhone 13 mini simulator, screenshots of every screen, unsigned IPA
 - [x] Demo mode (made-up devices, no network) for the screenshots and UI tests
 - [ ] Install the first IPA on the iPhone 13 mini with AltStore and refresh it once (AltStore was never tried)
+      (installed 2026-12-12 and running; the weekly refresh is still to be seen)
+- [ ] iOS port of what Android got on 2026-12-12 after pairing the iPhone made the stick forget the Android phone:
+      `pairingClientName` and a certificate named after itself (`Identity.swift`, `Pairing.swift`), the "Pair again"
+      link state, and no back-off reset for connections the stick closes unanswered (docs/PROTOCOLS.md, "Two phones on
+      one stick"). Wait until the Android phone's second pairing shows that both phones stay paired; the iPhone's own
+      pairing keeps working until then.
 
 **Step 2 – first slice on the iPhone**
 - [x] The LAN-only HTTP client (same address check, same fixtures; HTTP/1.1 over Network.framework to the checked

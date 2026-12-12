@@ -268,6 +268,7 @@ private fun statusChips(link: Link, state: TvState, voice: VoiceUi, p: Palette):
         Link.Connecting -> add(Chip("connecting…", p.dim))
         Link.Retrying -> add(Chip("can't reach the TV, retrying (tap to retry now)", p.warn, glyph = "link-off"))
         Link.PinChanged -> add(Chip("certificate changed, pair again", p.warn))
+        Link.PairAgain -> add(Chip("the stick doesn't know this phone, pair again (Settings > Android TV)", p.warn))
         Link.Idle -> add(Chip("not connected", p.dim, glyph = "link-off"))
     }
     state.appPackage?.takeIf { state.on != false }?.let { add(Chip(shortcutForPackage(it, state.appLabel).name, p.action, dot = false)) }

@@ -12,6 +12,7 @@ import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.PrivateKey
+import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLContext
@@ -27,6 +28,9 @@ import javax.security.auth.x500.X500Principal
  */
 object Identity {
     private const val ALIAS = "tvremote-client"
+
+    /** tv-remote named every phone's certificate this; see [renewLegacy]. */
+    private const val LEGACY_SUBJECT = "CN=tvremote"
 
     private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
@@ -48,12 +52,26 @@ object Identity {
             // operation (RSA/ECB/NoPadding); without this the handshake fails with
             // INCOMPATIBLE_PADDING_MODE.
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setCertificateSubject(X500Principal("CN=tvremote"))
+            .setCertificateSubject(X500Principal("CN=homehub-" + randomHex()))
             .build()
         KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore").run {
             initialize(spec)
             generateKeyPair()
         }
+    }
+
+    private fun randomHex(): String = ByteArray(4).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    /**
+     * tv-remote's identity was called "tvremote" on every phone (the iPhone's still is). A stick that tells its clients
+     * apart by that name keeps only one of two phones, so a pairing replaces such an identity once with one named after
+     * itself. Sticks paired with the old one are paired again from the page (it says "Pair again").
+     */
+    fun renewLegacy() {
+        ensure()
+        if (certificate().subjectX500Principal.name != LEGACY_SUBJECT) return
+        keyStore().deleteEntry(ALIAS)
+        ensure()
     }
 
     fun certificate(): X509Certificate = keyStore().getCertificate(ALIAS) as X509Certificate

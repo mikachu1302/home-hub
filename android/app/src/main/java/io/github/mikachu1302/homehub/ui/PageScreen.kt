@@ -126,6 +126,7 @@ fun CustomPageScreen(vm: HomeViewModel) {
             Link.Connecting -> "Connecting…" to p.dim
             Link.Retrying -> "Can't reach the stick, retrying" to p.warn
             Link.PinChanged -> "Certificate changed, pair again on the Android TV page" to p.warn
+            Link.PairAgain -> "The stick doesn't know this phone, pair again in Settings > Android TV" to p.warn
             Link.Idle -> "Not connected" to p.dim
         }
         hasTv -> tvStatus(hisenseLink, hisenseState)
@@ -148,6 +149,7 @@ fun CustomPageScreen(vm: HomeViewModel) {
         if (hasAtv && hasIr && tvPaired != null) when (link) {
             Link.Retrying -> Notice("Can't reach the stick, retrying.")
             Link.PinChanged -> Notice("The stick's certificate changed: pair again on the Android TV page.")
+            Link.PairAgain -> Notice("The stick doesn't know this phone: pair again in Settings > Android TV.")
             else -> Unit
         }
     }

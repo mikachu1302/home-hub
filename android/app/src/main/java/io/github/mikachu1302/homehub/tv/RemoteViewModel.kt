@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.net.Inet4Address
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** What the Android TV page needs from the Hisense TV's own remote: its volume keys (Home Hub, ui/TvViewModel). */
 interface TvRemoteKeys {
@@ -38,7 +39,10 @@ interface TvRemoteKeys {
 
 data class PairedTv(val name: String, val host: String, val pin: String)
 
-enum class Link { Idle, Connecting, Connected, Retrying, PinChanged }
+enum class Link { Idle, Connecting, Connected, Retrying, PinChanged, PairAgain }
+
+/** After this many connections in a row that the stick closed unanswered, the link says "pair again". */
+private const val UNANSWERED_LIMIT = 3
 
 enum class VoiceUi { Idle, Starting, Listening, Unavailable }
 
@@ -155,35 +159,50 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), ActionTargets {
     private suspend fun connectionLoop() {
         var wait = 500L
         var failures = 0
+        var unanswered = 0 // connections in a row that the stick closed before it said anything
         while (true) {
             val tv = _paired.value ?: return
-            _link.value = if (failures == 0) Link.Connecting else Link.Retrying
+            _link.value = when {
+                unanswered >= UNANSWERED_LIMIT -> Link.PairAgain
+                failures == 0 -> Link.Connecting
+                else -> Link.Retrying
+            }
             val closed = CompletableDeferred<Unit>()
+            val answered = AtomicBoolean(false)
             try {
                 connection = RemoteConnection(
                     tv.host, tv.pin, appVersion,
                     onState = { _tvState.value = it },
-                    onClosed = { closed.complete(Unit) },
+                    onClosed = { why -> if (debug) Log.d("TvRemote", "closed: $why"); closed.complete(Unit) },
                     trace = if (debug) { m -> Log.d("TvRemote", m) } else null,
+                    onFirstMessage = { answered.set(true); _link.value = Link.Connected },
                 )
-                _link.value = Link.Connected
-                failures = 0
-                wait = 500
                 closed.await()
+                if (answered.get()) {
+                    failures = 0
+                    unanswered = 0
+                    wait = 500
+                } else {
+                    // The TLS handshake worked and the stick hung up without a word: it does not know this phone.
+                    failures++
+                    unanswered++
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (debug) Log.d("TvRemote", "connect failed: $e")
                 if (generateSequence<Throwable>(e) { it.cause }.any { it is PinMismatchException }) {
                     // Someone else answers on the TV's address, or the TV was reset: don't retry.
                     _link.value = Link.PinChanged
                     return
                 }
                 failures++
+                unanswered = 0
                 if (failures % 2 == 0 && !statusOnly) rediscover(tv) // the TV's address may have changed
             }
             connection = null
             _tvState.value = TvState()
-            _link.value = Link.Retrying
+            _link.value = if (unanswered >= UNANSWERED_LIMIT) Link.PairAgain else Link.Retrying
             withTimeoutOrNull(wait) { retryNow.receive() }
             wait = minOf(wait * 2, 8_000)
         }
