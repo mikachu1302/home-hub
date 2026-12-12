@@ -112,9 +112,84 @@ looked like a dead emitter: check with "Test IR LED" on the bridge's web page an
 
 ## Hisense TV (58A6FG, VIDAA)
 
-Documented in `tv-remote` (`AGENTS.md`, "The TV itself"): volume and mute over UPnP RenderingControl (port 38400,
-plain HTTP + SOAP, no pairing), power on by Wake-on-LAN. Power off and input switching are not possible over the
-network and go through the IR bridge.
+Three ways reach this TV. The **TV page uses the first** since 2026-12-12; Wake-on-LAN stays for switching it on from
+deep standby; IR is only left for actions.
+
+1. **Its own remote protocol (VIDAA), below:** keys, power, direct input switching, volume, with the TV reporting back.
+2. **UPnP and Wake-on-LAN** (from `tv-remote`, "Android TV stick and the TV's network volume" below): volume and mute
+   over UPnP RenderingControl (port 38400, plain HTTP + SOAP, no pairing), used by the Android TV page's volume keys;
+   power on by Wake-on-LAN.
+3. **IR through the bridge** (the table further down): the bridge still has the TV's buttons, and an action step can
+   press power, source or mute. No page uses them any more.
+
+### The remote protocol (VIDAA): MQTT over TLS, port 36669
+
+The protocol Hisense's own app speaks. Worked out by the `vidaa-control` project (MIT) and tried against the real TV on
+2026-12-12 (protocol version 3290) with a throwaway probe outside this repo. Home Hub has its own small client
+(`core/Vidaa.kt`, `core/Mqtt.kt`, `net/VidaaClient.kt`; Swift: `Vidaa.swift`, `Mqtt.swift`); cases with made-up values:
+`spec/fixtures/vidaa.json`.
+
+- **Transport:** MQTT 3.1.1 (clean session, keep-alive 60 s, everything at QoS 0) over TLS. **The TV asks for a client
+  certificate issued by Hisense's "RemoteCA"**; without it the handshake fails. That certificate and its private key
+  are Hisense's and are **never part of this repo or the app** (AGENTS.md): the user imports them once per phone from a
+  PEM file (Settings > TV, "Remote control"), and they are stored encrypted (Android Keystore / iOS Keychain). The
+  file holds one `CERTIFICATE` and one `PRIVATE KEY` (PKCS#8) or `RSA PRIVATE KEY` (PKCS#1) block, in one file or two.
+  The TV's own certificate is self-signed: its SHA-256 is recorded at pairing and required afterwards ("keep the TV
+  pinned", as for the stick). The host is resolved with `LanHttp.resolveLan` first, like every socket.
+- **Login scheme by protocol version:** `transport_protocol=<n>` in the TV's UPnP description
+  (`GET http://<tv>:38400/MediaServer/rendererdevicedesc.xml`, through the LAN HTTP client): 3290 and up "modern",
+  3000–3289 "middle", below "legacy"; when the TV does not say, all three are tried, newest first.
+- **First login (pairing):** from a client id `u` shaped like a MAC address (`AA:BB:CC:DD:EE:FF`, the exact spelling
+  counts) and the time `t` in seconds: client id `u$his$<R>_vidaacommon_001` with `R` = first 6 characters of
+  `MD5("38D65DC30F45109A369A86FCE866A85B$" + u)` (upper-case hex); user name `his$<t XOR 0x5698_1477_2b03_a968>`
+  (legacy: `his$<t>`); password `MD5(t + "$" + V)` with `V` = first 6 characters of
+  `MD5("his" + (digit sum of t mod 10) + suffix)`, suffix `h!i@s#$v%i^d&a*a` (modern) or `h*i&s%e!r^v0i1c9`.
+  **Which id:** the app first uses an id of its own, made at pairing (`02:` + five random bytes), so that two phones
+  never share one MQTT session (a second connection with the same client id throws the first one out). If the TV
+  refuses that login (CONNACK other than 0), it retries with the TV's own MAC address from Settings > TV as the id:
+  that is what the probe used on the real TV. **Whether the TV accepts an id of the phone's own is not verified yet.**
+- **Pairing, on the user's action only:** publish `vidaa_app_connect`
+  (`{"app_version":2,"connect_result":0,"device_type":"Mobile App"}`); the TV shows a **4-digit PIN for a few seconds**;
+  publish it as a number (`{"authNum":1234}`) to `authenticationcode`; the TV answers on
+  `…/ui_service/data/authenticationcode` (or `…/authentication`) with `{"result":1}`; then publish
+  `{"refreshtoken":""}` to `gettoken` and an empty `authenticationcodeclose`; the TV answers on
+  `…/platform_service/data/tokenissuance` with `accesstoken`, `refreshtoken` and their lifetimes in days (7 and 30
+  when missing). The app sends the PIN the moment the fourth digit is typed, waits 10 s for each answer, and on a
+  wrong or late PIN asks for a new one on the same connection.
+- **Later logins:** the same client id and user name, the **access token as the password**. Within five minutes of its
+  end: the refresh token as the password, then `gettoken` with it; the new tokens replace the stored ones. Both run
+  out, or the TV refuses the login: pair again. (Refresh follows `vidaa-control`; not yet seen on the real TV.)
+- **Topics** (`{c}` = client id; commands under `/remoteapp/tv/`, answers and broadcasts under `/remoteapp/mobile/`):
+
+| Direction | Topic | Payload |
+|---|---|---|
+| to TV | `tv/remote_service/{c}/actions/sendkey` | the key name as text: `KEY_POWER`, `KEY_UP`/`DOWN`/`LEFT`/`RIGHT`, `KEY_OK`, `KEY_RETURNS` (back), `KEY_HOME`, `KEY_MENU`, `KEY_EXIT`, `KEY_INPUT` (input menu; `KEY_SOURCE` does nothing), `KEY_VOLUMEUP`/`KEY_VOLUMEDOWN`, `KEY_MUTE` |
+| to TV | `tv/ui_service/{c}/actions/changesource` | `{"sourceid":"HDMI2"}`: **the TV's own id from its source list**, never a number |
+| to TV | `tv/ui_service/{c}/actions/sourcelist`, `…/gettvstate`, `tv/platform_service/{c}/actions/getvolume` | empty; the answers come on the topics below |
+| from TV | `mobile/{c}/ui_service/data/sourcelist` | `[{"sourceid","sourcename","displayname",…}]`; `displayname` is the label the user set on the TV ("Console"), else the plain name; the tuner's ends in "▶" (dropped in the app) |
+| from TV | `mobile/broadcast/ui_service/state` | `statetype`: `sourceswitch` (with `sourceid`, `sourcename`, `displayname`) = that input is on screen; `fake_sleep_0` = standby; `remote_launcher` = home or the input menu; `app`, `livetv` (from `vidaa-control`, not seen here) |
+| from TV | `mobile/broadcast/platform_service/actions/volumechange` (older: `…/ui_service/volume`) | `{"volume_type":0,"volume_value":46}` = the level; `volume_type` 2 = the mute flag (1 = muted). A volume read sends both |
+
+- **State is the TV's, never assumed** (`VidaaTvState.apply`): right after the subscriptions the TV sends its last state;
+  every change is broadcast within about 0.1–0.2 s. The page lights the input in use, shows the level and "MUTED" and
+  the power key only from these messages. After Mute the app reads the volume back; `KEY_MENU` sends no state.
+- **Power:** `KEY_POWER` toggles. Off puts the TV in quick-start standby (`fake_sleep_0`), where the connection stays up
+  and `KEY_POWER` switches it on again in about 3.5 s. Later the TV drops into deep standby and answers nothing: then
+  only Wake-on-LAN brings it back (how long that takes was not measured). So the page keeps both: the power key (which
+  falls back to Wake-on-LAN when nothing is connected) and Wake.
+- **Connection life:** as for the stick: connected while the TV page or a custom page with the TV's blocks is visible,
+  retry with backoff (0.5 s … 8 s), a ping every 25 s, 75 s of silence counts as gone.
+- **The Android TV page's volume too** (2026-12-12): once this phone has the certificate and a pairing, and "Volume keys
+  control the TV" is on, the Android TV page's volume and mute keys (and its custom-page volume block) go here and show
+  the level the TV reports; the page connects to the TV for that. UPnP is then not used at all, not even to read the
+  level: on the real TV every UPnP request made it ask on screen whether the phone may control it. Without a pairing
+  the keys go over UPnP as before, and to the stick when no TV is set up.
+- **Verified on the real TV from the app (Android, 2026-12-12):** certificate import, pairing with the PIN, the keys,
+  and that the Android TV page's volume keys no longer make the TV ask on screen.
+- **Not verified on the real TV:** which client id it accepted (the phone's own or the fallback, above), token refresh, two phones connected at once,
+  whether a screensaver blocks commands, app launch (not built).
+
+### IR
 
 Its remote is Bluetooth only (nothing to capture), but the TV itself **accepts IR**: verified 2026-11-14 with codes from
 Flipper-IRDB's VIDAA sets (`TVs/Hisense/Hisense_32A4HAU.ir` and `Hisense_55E7KQ.ir`, identical): NEC extended, address
@@ -190,12 +265,13 @@ The same protocol Google's own remote uses. Reference: `tronikos/androidtvremote
   user powers off with the original remote the TV is in quick-start standby (screen dark, UPnP and port 36669 still answer)
   and ignores the packet; a few minutes later it drops into real standby. VIDAA's
   own remote protocol (MQTT over TLS on port 36669) needs a client certificate issued by Hisense's "RemoteCA":
-  without it the TLS handshake fails, so keys, power-off and input switching are NOT available that way, and
-  Hisense's key must not be copied into this repo. **Tried and dropped: the phone as a Bluetooth HID remote** (LE HID over
+  without it the TLS handshake fails, and Hisense's key must not be copied into this repo. (tv-remote stopped here.
+  Home Hub has spoken that protocol since 2026-12-12, with a certificate the user imports: "Hisense TV" above.) **Tried and dropped: the phone as a Bluetooth HID remote** (LE HID over
   GATT and classic `BluetoothHidDevice`, both worked on the phone and were visible to a laptop scan), but the TV's Bluetooth
   device list never showed the phone (it listed the waipu stick, an audio adapter and its own remote): it filters on something
   an Android app cannot set (device class / GAP appearance). Power-off and input switching therefore need a Wi-Fi IR bridge
-  (Broadlink-style) or the Hisense app; Home Hub's IR Bridge (the ATOM Lite) does exactly that.
+  (Broadlink-style) or the Hisense app; Home Hub's IR Bridge (the ATOM Lite) did exactly that until the TV page moved
+  to the TV's own protocol.
 - **Connection life:** the app connects while a page with the remote is visible (in Home Hub: the Android TV page or a
   custom page with its blocks, never Settings) and closes the connection otherwise; the loop retries with backoff
   (0.5 s … 8 s), re-finds the TV by its mDNS name when its address changed (AGENTS.md: the one discovery exception), and stops with a message if the pinned certificate no
@@ -210,6 +286,6 @@ The same protocol Google's own remote uses. Reference: `tronikos/androidtvremote
 pairing made with them stays valid. Every socket of the TV code (TLS to the stick, UPnP HTTP to the TV, the DIAL request, the /24 probe)
 resolves its host with `LanHttp.resolveLan` first and refuses anything outside the LAN, like the HTTP client. Wake-on-LAN
 sends only to LAN addresses and the limited broadcast 255.255.255.255; SSDP uses the multicast group 239.255.255.250.
-Neither leaves the local network. Volume over IR (the bridge's "TV Volume Up/Down", see the Hisense section) is a
-second way to the same TV; tv-remote's UPnP volume stays on the Android TV page.
+Neither leaves the local network. The TV page's volume keys go over the TV's own protocol (see the Hisense section),
+and so do the Android TV page's once the TV is paired; tv-remote's UPnP volume is what is left without a pairing.
 

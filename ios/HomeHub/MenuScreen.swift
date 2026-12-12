@@ -26,6 +26,7 @@ struct PollDevices: ViewModifier {
 struct MenuScreen: View {
     @EnvironmentObject private var vm: HomeModel
     @EnvironmentObject private var tvVm: RemoteViewModel
+    @EnvironmentObject private var hisense: TvViewModel
     @Environment(\.term) private var term
     @State private var editing = Demo.enabled && Demo.editing
     @State private var renaming: String?
@@ -89,6 +90,7 @@ struct MenuScreen: View {
     @ViewBuilder private var entries: some View {
         let switches = switchesSummary(vm, term)
         let bridgeLine = vm.irBridge.isEmpty ? "IR Bridge not set up yet" : "Through the IR Bridge"
+        let tvLine = hisense.paired && hisense.certificate != nil ? "Paired · over the network" : "Not set up yet"
         ForEach(Array(vm.menu.enumerated()), id: \.element) { index, id in
             if let page = vm.pages.first(where: { pageMenuId($0) == id }) {
                 MenuEntry(title: page.title, glyph: "pad", line: pageLine(page), lineColor: term.dim, iconColor: term.accent(index)) { vm.openPage(page.id) }
@@ -96,7 +98,8 @@ struct MenuScreen: View {
                 let entry: (String, Color) = {
                     switch section {
                     case .switches: return switches
-                    case .amp, .tvIr, .hdmi: return (bridgeLine, term.dim)
+                    case .amp, .hdmi: return (bridgeLine, term.dim)
+                    case .tvIr: return (tvLine, term.dim)
                     case .tv: return (tvVm.paired.map { "Paired with \($0.name)" } ?? "No stick paired yet", term.dim)
                     default: return ("", term.dim)
                     }

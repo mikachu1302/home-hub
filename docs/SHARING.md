@@ -53,6 +53,12 @@ The other phone needs the bridge login to send amp commands, and typing it on ev
 - The payload gets an optional `secrets` object; links without it import exactly as before. A link may carry only
   passwords.
 
+**Never shared, not even with "Include passwords": the Hisense TV's remote control** (Settings > TV, "Remote
+control"; docs/PROTOCOLS.md). The client certificate and its key are imported from a file on every phone (they are
+Hisense's, and too large for a QR code anyway), and the pairing with its tokens belongs to the phone that typed the
+PIN. Both are in `SecretStore`, not in `SettingKeys`. A shared custom page with the TV's blocks asks the other phone
+to set the TV up on its TV page.
+
 Adding a field that older apps simply ignore (a new optional key) does not need a version bump. Removing or changing
 the meaning of a field does.
 
@@ -125,7 +131,7 @@ the same way, so the iOS app only has to register `homehub`.
 | `prefs.switchLayout` | `LIST` (rows) or `GRID` (compact cards, two to a row) on the Switches page | unknown or missing → `LIST` |
 | `prefs.remote` | Settings > Remote: `{"haptics", "smoothPress", "keepAwake", "theater", "tvVolume"}` (booleans) | a missing value takes its default (on, except `theater`); absent → this phone's stay |
 | `prefs.apps` | the Android TV page's app shortcuts in order: `[{"name", "link"}]` (link formats: docs/PROTOCOLS.md, tv-remote) | an entry without name or link is dropped; absent → this phone's stay |
-| `prefs.pages` | custom pages: `[{"id", "title", "sections": [{"blocks": [{"kind", "output"?}]}]}]` (a page swipes between its sections); `kind` is a `BlockKind` id, `output` (switch blocks only) an output key; an action block (`kind` `action`) has `id`, `name` and `steps`: `[{"do": "stick_on" | "stick_off" | "tv_wake" | "ir" | "switch_on" | "switch_off" | "wait", "key"?, "output"?, "seconds"?}]` (`key`: a bridge button name, `output`: an output key, `seconds`: 1–60). Their menu place is `page:<id>` in `prefs.menuOrder` | a page without an id is dropped, a missing title becomes "Page", an unknown block is dropped, a plain `blocks` list (before sections) is one section, a switch block without `output` is kept with an empty one (shown as a removed output), an action without `id` is dropped, unknown or incomplete steps are dropped, a wait outside 1–60 s is clamped; missing → the receiver keeps its own pages (a link from before custom pages), `[]` → no pages (spec/fixtures/custom-pages.json) |
+| `prefs.pages` | custom pages: `[{"id", "title", "sections": [{"blocks": [{"kind", "output"?}]}]}]` (a page swipes between its sections); `kind` is a `BlockKind` id, `output` (switch blocks only) an output key; an action block (`kind` `action`) has `id`, `name` and `steps`: `[{"do": "stick_on" | "stick_off" | "tv_wake" | "tv_off" | "tv_input" | "tv_key" | "ir" | "switch_on" | "switch_off" | "wait", "key"?, "name"?, "output"?, "seconds"?}]` (`key`: a bridge button name (`ir`), the TV's own input id (`tv_input`) or a TV key code (`tv_key`); `name`: the input's label, only for showing; `output`: an output key; `seconds`: 1–60; `tv_wake` means "TV on"). Their menu place is `page:<id>` in `prefs.menuOrder` | a page without an id is dropped, a missing title becomes "Page", an unknown block is dropped, a plain `blocks` list (before sections) is one section, a switch block without `output` is kept with an empty one (shown as a removed output), an action without `id` is dropped, unknown or incomplete steps are dropped, a wait outside 1–60 s is clamped; missing → the receiver keeps its own pages (a link from before custom pages), `[]` → no pages (spec/fixtures/custom-pages.json) |
 | `secrets` | only with "Include passwords": `{"irBridge": {"user": …, "password": …}}` | stored encrypted, replaces this phone's bridge login; an entry with an empty user is ignored |
 
 A payload with none of the parts (household, `prefs`, `secrets`) is refused ("This setup is empty.").

@@ -193,6 +193,48 @@
       "name": "Not JSON: no pages",
       "input": "not json",
       "expected": []
+    },
+    {
+      "name": "The TV's steps over its own protocol: an input keeps its id and the label it had; an input or key step without a key is dropped",
+      "input": "[{\"id\":\"t\",\"title\":\"TV\",\"sections\":[{\"blocks\":[{\"kind\":\"action\",\"id\":\"a2\",\"name\":\"Console\",\"steps\":[{\"do\":\"tv_wake\"},{\"do\":\"tv_input\",\"key\":\" HDMI1 \",\"name\":\" Console \"},{\"do\":\"tv_input\",\"key\":\"HDMI2\"},{\"do\":\"tv_input\",\"name\":\"lost\"},{\"do\":\"tv_key\",\"key\":\"KEY_MUTE\"},{\"do\":\"tv_key\"},{\"do\":\"tv_off\"}]}]}]}]",
+      "expected": [
+        {
+          "id": "t",
+          "title": "TV",
+          "sections": [
+            {
+              "blocks": [
+                {
+                  "kind": "action",
+                  "id": "a2",
+                  "name": "Console",
+                  "steps": [
+                    {
+                      "do": "tv_wake"
+                    },
+                    {
+                      "do": "tv_input",
+                      "key": "HDMI1",
+                      "name": "Console"
+                    },
+                    {
+                      "do": "tv_input",
+                      "key": "HDMI2"
+                    },
+                    {
+                      "do": "tv_key",
+                      "key": "KEY_MUTE"
+                    },
+                    {
+                      "do": "tv_off"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -83,12 +83,12 @@
       },
       "expected": {
         "progress": [
-          "Movie: 1/3 TV power over IR (toggle)…",
-          "Movie: 2/3 TV on (Wake-on-LAN)…",
+          "Movie: 1/3 TV Power…",
+          "Movie: 2/3 TV on…",
           "Movie: 3/3 Android TV off…"
         ],
         "pauses": [],
-        "text": "✗ Movie: TV power over IR (toggle): no answer",
+        "text": "✗ Movie: TV Power: no answer",
         "failed": true
       }
     },

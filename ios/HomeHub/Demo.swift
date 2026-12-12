@@ -15,6 +15,10 @@ enum Demo {
     /// The Android TV page's screen: remote (default), find, pairing.
     static var tvScreen: String { defaults.string(forKey: "demoTv") ?? "remote" }
     static var tvPage: Int { defaults.integer(forKey: "demoTvPage") }
+    /// The TV page's screen: remote (default), standby, pairing, setup (not paired yet).
+    static var hisenseScreen: String { defaults.string(forKey: "demoHisense") ?? "remote" }
+    /// The TV page's pad page: 0 the D-pad, 1 the inputs.
+    static var hisensePage: Int { defaults.integer(forKey: "demoHisensePage") }
     static var stickOn: Bool { defaults.object(forKey: "demoStickOn") == nil ? true : defaults.bool(forKey: "demoStickOn") }
     static var editing: Bool { defaults.bool(forKey: "demoEdit") }
     static var importDialog: Bool { defaults.bool(forKey: "demoImport") }
@@ -49,11 +53,15 @@ enum Demo {
     static let page = CustomPage(id: "demo1", title: "Movie night", sections: [
         PageSection([
             Block(.action, action: Action(id: "a1", name: "All on", steps: [Step(.stickOn), Step(.tvWake), Step(.wait, seconds: 1), Step(.ir, key: "Amp Power")])),
+            Block(.action, action: Action(id: "a2", name: "Streaming", steps: [
+                Step(.tvWake), Step(.tvInput, key: "HDMI2", name: "Streaming box"), Step(.tvKey, key: "KEY_MUTE"), Step(.tvOff),
+            ])),
             Block(.ampVolume),
             Block(.hdmi),
             Block(.switchOutput, output: "shellyplus2pm-000000000001/1"),
         ]),
         PageSection([Block(.atvPad), Block(.atvVolume)]),
+        PageSection([Block(.tvIrPad), Block(.tvIrKeys), Block(.tvIrVolume)]),
     ])
 
     /// A made-up setup link for the import dialog's screenshot.
@@ -80,12 +88,28 @@ enum Demo {
     static let tv = PairedTv(name: "Living room stick", host: "192.0.2.10", pin: "demo")
     static let audioTv = AudioTv(name: "Living Room TV", host: "192.0.2.20", port: 38400, control: "/ctl/rc", mac: "02:00:00:00:00:01")
 
+    /// The Hisense TV's inputs as it would list them (made up): three with the names a user gave them on the TV.
+    static let hisenseSources = [
+        VidaaSource(id: "TV", name: "TV", displayName: "TV"),
+        VidaaSource(id: "HDMI1", name: "HDMI1", displayName: "Console"),
+        VidaaSource(id: "HDMI2", name: "HDMI2", displayName: "Streaming box"),
+        VidaaSource(id: "HDMI3", name: "HDMI3", displayName: "HDMI3"),
+        VidaaSource(id: "AV", name: "AV", displayName: "AV"),
+    ]
+
+    /// What the made-up Hisense TV "reported": on, an input in use, a volume; or in standby.
+    static var hisenseState: VidaaTvState {
+        if hisenseScreen == "standby" { return VidaaTvState(on: false, volume: 18, muted: false, sources: hisenseSources) }
+        return VidaaTvState(on: true, sourceId: "HDMI1", showing: "Console", volume: 18, muted: false, sources: hisenseSources)
+    }
+
     static var state: TvState {
         stickOn ? TvState(on: true, appPackage: "com.google.android.youtube.tv", appLabel: "YouTube") : TvState(on: false)
     }
 }
 
-/// Everything demo mode "sent", in order (IR bridge names, TV key codes, action steps): what the UI tests read.
+/// Everything demo mode "sent", in order (IR bridge names, the stick's key codes, the TV's keys and inputs, action
+/// steps): what the UI tests read.
 @MainActor
 final class DemoLog: ObservableObject {
     static let shared = DemoLog()

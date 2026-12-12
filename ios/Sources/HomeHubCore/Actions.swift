@@ -7,9 +7,16 @@ public enum StepKind: String, CaseIterable {
     /// The Android TV stick on: nothing when it already is (the app knows its power state).
     case stickOn = "stick_on"
     case stickOff = "stick_off"
-    /// The TV on by Wake-on-LAN (Settings > TV); a real "on", but only from deep standby.
+    /// The TV on (the id is from when Wake-on-LAN was the only way): over the TV's own protocol when it answers
+    /// (nothing when it reports it is on, power when it reports standby), else by Wake-on-LAN (docs/PROTOCOLS.md).
     case tvWake = "tv_wake"
-    /// One key on the IR Bridge, by its button name. The amp's and TV's power keys toggle.
+    /// The TV off over its own protocol: power only when it reports it is on.
+    case tvOff = "tv_off"
+    /// The TV to one input: `Step.key` is the TV's own id of it, `Step.name` its label when the step was made.
+    case tvInput = "tv_input"
+    /// One of the TV's remote keys (`Step.key`, a `KEY_…` code) over its own protocol.
+    case tvKey = "tv_key"
+    /// One key on the IR Bridge, by its button name. The amp's power key toggles.
     case ir = "ir"
     case switchOn = "switch_on"
     case switchOff = "switch_off"
@@ -18,14 +25,16 @@ public enum StepKind: String, CaseIterable {
     public var id: String { rawValue }
 }
 
-/// One step. [key]: the bridge button name (`.ir`); [output]: an output key (switch steps); [seconds]: `.wait`.
+/// One step. [key]: the bridge button name (`.ir`), the TV's input id (`.tvInput`) or key code (`.tvKey`); [output]:
+/// an output key (switch steps); [seconds]: `.wait`; [name]: the input's label (`.tvInput`), only for showing.
 public struct Step: Equatable, Hashable {
     public var kind: StepKind
     public var key: String
     public var output: String
     public var seconds: Int
-    public init(_ kind: StepKind, key: String = "", output: String = "", seconds: Int = 0) {
-        self.kind = kind; self.key = key; self.output = output; self.seconds = seconds
+    public var name: String
+    public init(_ kind: StepKind, key: String = "", output: String = "", seconds: Int = 0, name: String = "") {
+        self.kind = kind; self.key = key; self.output = output; self.seconds = seconds; self.name = name
     }
 }
 
@@ -46,10 +55,14 @@ public let actionIrKeys: [(key: IrKey, title: String)] = [
     (AmpKeys.inputNext, "Amp next input"),
     (AmpKeys.inputPrevious, "Amp previous input"),
     (AmpKeys.mute, "Amp mute"),
-    (TvIrKeys.power, "TV power over IR (toggle)"),
-    (TvIrKeys.source, "TV source"),
-    (TvIrKeys.mute, "TV mute"),
 ] + HdmiKeys.inputs.map { ($0, $0.label) } + [(HdmiKeys.next, "HDMI next input")]
+
+/// The TV keys an action can press over the TV's own protocol, with the name the editor shows.
+public let actionTvKeys: [(key: VidaaKey, title: String)] = [
+    (.mute, "TV mute (toggle)"),
+    (.input, "TV input menu"),
+    (.home, "TV home"),
+]
 
 /// The bridge key of an IR step (a key this app does not list still gets sent: the bridge may know it).
 public func irKeyOf(_ step: Step) -> IrKey {
@@ -61,7 +74,10 @@ public func stepTitle(_ step: Step, _ outputName: (String) -> String?) -> String
     switch step.kind {
     case .stickOn: return "Android TV on"
     case .stickOff: return "Android TV off"
-    case .tvWake: return "TV on (Wake-on-LAN)"
+    case .tvWake: return "TV on"
+    case .tvOff: return "TV off"
+    case .tvInput: return "TV input " + (step.name.isEmpty ? step.key : step.name)
+    case .tvKey: return actionTvKeys.first { $0.key.code == step.key }?.title ?? "TV key \(step.key)"
     case .ir: return actionIrKeys.first { $0.key.bridgeName == step.key }?.title ?? step.key
     case .switchOn: return (outputName(step.output) ?? "Removed switch") + " on"
     case .switchOff: return (outputName(step.output) ?? "Removed switch") + " off"
@@ -111,6 +127,18 @@ public func runSteps(
     default: text = "✗ \(action.name): \(failures[0]) (+\(failures.count - 1) more)"
     }
     return ActionResult(text: text, failed: !failures.isEmpty)
+}
+
+/// The Hisense TV over its own protocol, for running steps; implemented by the TV page's view model.
+@MainActor
+public protocol TvTargets: AnyObject {
+    /// Brings the TV to [on]: nil when done (also when it already was), else why not. "On" fails when the TV does
+    /// not answer (deep standby, or not paired): the caller then sends Wake-on-LAN.
+    func tvPower(_ on: Bool) async -> String?
+    /// Switches to the input with the TV's own id, waiting for a TV that is just coming on.
+    func tvInput(_ sourceId: String) async -> String?
+    /// Sends the key with this code.
+    func tvKey(_ code: String) async -> String?
 }
 
 /// The stick and the TV's network side, for running steps; implemented by the Android TV view model.

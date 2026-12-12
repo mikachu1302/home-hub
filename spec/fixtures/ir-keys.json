@@ -116,18 +116,6 @@
       "title": "Amp mute"
     },
     {
-      "bridgeName": "TV Power",
-      "title": "TV power over IR (toggle)"
-    },
-    {
-      "bridgeName": "TV Source",
-      "title": "TV source"
-    },
-    {
-      "bridgeName": "TV Mute",
-      "title": "TV mute"
-    },
-    {
       "bridgeName": "HDMI 1",
       "title": "HDMI 1"
     },

@@ -50,7 +50,7 @@ class PagesTest {
     fun stepIdsNeverChange() {
         // Stored and shared inside action blocks.
         assertEquals(
-            listOf("stick_on", "stick_off", "tv_wake", "ir", "switch_on", "switch_off", "wait"),
+            listOf("stick_on", "stick_off", "tv_wake", "tv_off", "tv_input", "tv_key", "ir", "switch_on", "switch_off", "wait"),
             StepKind.entries.map { it.id },
         )
     }
@@ -74,5 +74,11 @@ class PagesTest {
         assertEquals("Ceiling on", stepTitle(Step(StepKind.SWITCH_ON, output = "x/0")) { "Ceiling" })
         assertEquals("Removed switch off", stepTitle(Step(StepKind.SWITCH_OFF, output = "x/0")) { null })
         assertEquals("Some New Key", stepTitle(Step(StepKind.IR, key = "Some New Key")) { null })
+        assertEquals("TV on", stepTitle(Step(StepKind.TV_WAKE)) { null })
+        assertEquals("TV off", stepTitle(Step(StepKind.TV_OFF)) { null })
+        assertEquals("TV input Console", stepTitle(Step(StepKind.TV_INPUT, key = "HDMI1", name = "Console")) { null })
+        assertEquals("TV input HDMI2", stepTitle(Step(StepKind.TV_INPUT, key = "HDMI2")) { null })
+        assertEquals("TV mute (toggle)", stepTitle(Step(StepKind.TV_KEY, key = "KEY_MUTE")) { null })
+        assertEquals("TV key KEY_EXIT", stepTitle(Step(StepKind.TV_KEY, key = "KEY_EXIT")) { null })
     }
 }

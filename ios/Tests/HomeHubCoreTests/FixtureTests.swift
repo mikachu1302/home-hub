@@ -120,7 +120,7 @@ final class FixtureTests: XCTestCase {
 
     static func actionOf(_ b: JsonObject) -> Action {
         Action(id: b.optString("id"), name: b.optString("name"), steps: (b.optArray("steps") ?? []).map { JsonObject($0 as! [String: Any]) }.map { s in
-            Step(StepKind.allCases.first { $0.id == s.optString("do") }!, key: s.optString("key"), output: s.optString("output"), seconds: s.optInt("seconds"))
+            Step(StepKind.allCases.first { $0.id == s.optString("do") }!, key: s.optString("key"), output: s.optString("output"), seconds: s.optInt("seconds"), name: s.optString("name"))
         })
     }
 

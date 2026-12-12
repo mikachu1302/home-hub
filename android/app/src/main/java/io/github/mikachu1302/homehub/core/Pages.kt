@@ -10,8 +10,10 @@ import org.json.JSONObject
 enum class BlockKind(val id: String, val title: String, val needsOutput: Boolean = false) {
     AMP_VOLUME("amp_volume", "Amplifier · volume and mute"),
     AMP_KEYS("amp_keys", "Amplifier · power and input"),
-    TV_IR_PAD("tv_ir_pad", "TV · arrows, OK, back"),
-    TV_IR_KEYS("tv_ir_keys", "TV · power, source, mute"),
+    // The TV's blocks keep their ids from when they went through the IR Bridge; since 2026-12-12 they use the TV's
+    // own network protocol, like the TV page (core/Vidaa.kt).
+    TV_IR_PAD("tv_ir_pad", "TV · arrows, OK, home, menu, back"),
+    TV_IR_KEYS("tv_ir_keys", "TV · power, input, mute"),
     TV_IR_VOLUME("tv_ir_volume", "TV · volume"),
     HDMI("hdmi", "HDMI Switch · inputs 1–5, next"),
     SWITCH("switch", "Switch · one output", needsOutput = true),
@@ -27,6 +29,9 @@ enum class BlockKind(val id: String, val title: String, val needsOutput: Boolean
 
     /** A block that talks to the Android TV stick (tv-remote's protocol), not to the IR bridge. */
     val androidTv: Boolean get() = id.startsWith("atv_")
+
+    /** A block that talks to the Hisense TV over its own protocol (not to the IR bridge, despite the id). */
+    val tv: Boolean get() = id.startsWith("tv_ir_")
 
     companion object {
         fun byId(id: String): BlockKind? = entries.firstOrNull { it.id == id }
@@ -99,7 +104,8 @@ object PagesJson {
 
     private fun stepJson(s: Step) = JSONObject().put("do", s.kind.id).apply {
         when (s.kind) {
-            StepKind.IR -> put("key", s.key)
+            StepKind.IR, StepKind.TV_KEY -> put("key", s.key)
+            StepKind.TV_INPUT -> put("key", s.key).apply { if (s.name.isNotEmpty()) put("name", s.name) }
             StepKind.SWITCH_ON, StepKind.SWITCH_OFF -> put("output", s.output)
             StepKind.WAIT -> put("seconds", s.seconds)
             else -> Unit
@@ -123,7 +129,8 @@ object PagesJson {
     private fun step(o: JSONObject): Step? {
         val kind = StepKind.byId(o.optString("do")) ?: return null
         return when (kind) {
-            StepKind.IR -> o.optString("key").trim().takeIf { it.isNotEmpty() }?.let { Step(kind, key = it) }
+            StepKind.IR, StepKind.TV_KEY -> o.optString("key").trim().takeIf { it.isNotEmpty() }?.let { Step(kind, key = it) }
+            StepKind.TV_INPUT -> o.optString("key").trim().takeIf { it.isNotEmpty() }?.let { Step(kind, key = it, name = o.optString("name").trim()) }
             StepKind.SWITCH_ON, StepKind.SWITCH_OFF -> o.optString("output").trim().takeIf { it.isNotEmpty() }?.let { Step(kind, output = it) }
             StepKind.WAIT -> Step(kind, seconds = o.optInt("seconds", WAIT_SECONDS.first).coerceIn(WAIT_SECONDS))
             else -> Step(kind)

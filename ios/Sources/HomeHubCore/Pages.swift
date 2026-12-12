@@ -25,8 +25,10 @@ public enum BlockKind: String, CaseIterable {
         switch self {
         case .ampVolume: return "Amplifier · volume and mute"
         case .ampKeys: return "Amplifier · power and input"
-        case .tvIrPad: return "TV · arrows, OK, back"
-        case .tvIrKeys: return "TV · power, source, mute"
+        // The TV's blocks keep their ids from when they went through the IR Bridge; since 2026-12-12 they use the
+        // TV's own network protocol, like the TV page (Vidaa.swift).
+        case .tvIrPad: return "TV · arrows, OK, home, menu, back"
+        case .tvIrKeys: return "TV · power, input, mute"
         case .tvIrVolume: return "TV · volume"
         case .hdmi: return "HDMI Switch · inputs 1–5, next"
         case .switchOutput: return "Switch · one output"
@@ -44,6 +46,9 @@ public enum BlockKind: String, CaseIterable {
 
     /// A block that talks to the Android TV stick (tv-remote's protocol), not to the IR Bridge.
     public var androidTv: Bool { rawValue.hasPrefix("atv_") }
+
+    /// A block that talks to the Hisense TV over its own protocol (not to the IR Bridge, despite the id).
+    public var tv: Bool { rawValue.hasPrefix("tv_ir_") }
 
     public static func byId(_ id: String) -> BlockKind? { BlockKind(rawValue: id) }
 }
@@ -120,7 +125,10 @@ public enum PagesJson {
     private static func stepJson(_ s: Step) -> [String: Any] {
         var o: [String: Any] = ["do": s.kind.id]
         switch s.kind {
-        case .ir: o["key"] = s.key
+        case .ir, .tvKey: o["key"] = s.key
+        case .tvInput:
+            o["key"] = s.key
+            if !s.name.isEmpty { o["name"] = s.name }
         case .switchOn, .switchOff: o["output"] = s.output
         case .wait: o["seconds"] = s.seconds
         default: break
@@ -150,9 +158,12 @@ public enum PagesJson {
     private static func step(_ o: JsonObject) -> Step? {
         guard let kind = StepKind(rawValue: o.optString("do")) else { return nil }
         switch kind {
-        case .ir:
+        case .ir, .tvKey:
             let key = trimmed(o.optString("key"))
             return key.isEmpty ? nil : Step(kind, key: key)
+        case .tvInput:
+            let key = trimmed(o.optString("key"))
+            return key.isEmpty ? nil : Step(kind, key: key, name: trimmed(o.optString("name")))
         case .switchOn, .switchOff:
             let out = trimmed(o.optString("output"))
             return out.isEmpty ? nil : Step(kind, output: out)

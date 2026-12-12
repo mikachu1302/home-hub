@@ -6,6 +6,8 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
 import io.github.mikachu1302.homehub.core.BridgeLogin
+import io.github.mikachu1302.homehub.core.VidaaIdentity
+import io.github.mikachu1302.homehub.core.VidaaPairing
 import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -26,6 +28,16 @@ class SecretStore(context: Context) {
             ?.let { BridgeLogin(it.optString("user"), it.optString("password")) }
             ?.takeIf { it.user.isNotEmpty() }
         set(value) = write(BRIDGE, value?.let { JSONObject().put("user", it.user).put("password", it.password).toString() })
+
+    /** The client certificate and key the Hisense TV asks for, imported by the user (Settings > TV); never shared. */
+    var vidaaIdentity: VidaaIdentity?
+        get() = VidaaIdentity.fromJson(read(VIDAA_IDENTITY))
+        set(value) = write(VIDAA_IDENTITY, value?.toJson())
+
+    /** This phone's pairing with the Hisense TV (login, tokens, the TV's certificate); never shared. */
+    var vidaaPairing: VidaaPairing?
+        get() = VidaaPairing.fromJson(read(VIDAA_PAIRING))
+        set(value) = write(VIDAA_PAIRING, value?.toJson())
 
     private fun read(name: String): String? = runCatching {
         val data = Base64.decode(prefs.getString(name, null) ?: return null, Base64.NO_WRAP)
@@ -65,5 +77,7 @@ class SecretStore(context: Context) {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_SIZE = 12
         const val BRIDGE = "ir_bridge_login"
+        const val VIDAA_IDENTITY = "vidaa_identity"
+        const val VIDAA_PAIRING = "vidaa_pairing"
     }
 }

@@ -25,20 +25,14 @@ func irStatusColor(_ status: IrStatus?, _ term: TermTheme) -> Color {
     }
 }
 
-/// The IR pages, laid out like tv-remote's remote screen (docs/DESIGN.md): its header with Power; the main control in
-/// the middle taking the space left; at the bottom the VOL rocker on the left and the keys beside it. Without an IR
-/// Bridge its keys are disabled; `cluster` disables its own IR keys (the TV page's Wake works without the bridge).
-private struct IrPage<Pad: View, Cluster: View>: View {
+/// An IR page, laid out like tv-remote's remote screen (docs/DESIGN.md): its header with Power, then the controls
+/// taking the space left. Without an IR Bridge its keys are disabled.
+private struct IrPage<Pad: View>: View {
     @EnvironmentObject private var vm: HomeModel
     @Environment(\.term) private var term
     let title: String
     let power: IrKey
-    let volumeUp: IrKey
-    let volumeDown: IrKey
-    /// `pad` is the whole control group, centred on the page (the amp page); no bottom row.
-    var grouped = false
     @ViewBuilder let pad: () -> Pad
-    @ViewBuilder let cluster: (_ ready: Bool) -> Cluster
 
     var body: some View {
         let ready = !vm.irBridge.isEmpty
@@ -48,12 +42,6 @@ private struct IrPage<Pad: View, Cluster: View>: View {
             }
             if !ready { Notice(text: "Set up the IR Bridge in Settings first.") }
             pad().frame(maxWidth: .infinity, maxHeight: .infinity).disabled(!ready)
-            if !grouped {
-                HStack(alignment: .center, spacing: 8) {
-                    IrRocker(title: "VOL", up: volumeUp, down: volumeDown, height: term.crt ? 184 : 188).disabled(!ready)
-                    VStack(spacing: term.crt ? 6 : 8) { cluster(ready) }.frame(maxWidth: .infinity)
-                }
-            }
         }
         .padding(.init(top: Dimens.topPadding, leading: 16, bottom: 24, trailing: 16))
     }
@@ -64,8 +52,7 @@ private struct IrPage<Pad: View, Cluster: View>: View {
 struct AmpScreen: View {
     @EnvironmentObject private var vm: HomeModel
     var body: some View {
-        IrPage(title: vm.title(.amp), power: AmpKeys.power, volumeUp: AmpKeys.volumeUp, volumeDown: AmpKeys.volumeDown, grouped: true,
-               pad: { AmpGroup() }, cluster: { _ in EmptyView() })
+        IrPage(title: vm.title(.amp), power: AmpKeys.power) { AmpGroup() }
     }
 }
 
@@ -90,32 +77,6 @@ private struct AmpGroup: View {
 }
 
 private func rockerWidth(_ term: TermTheme) -> CGFloat { term.crt ? 72 : 74 }
-
-/// TV over IR: Power in the header; the dial in the middle (arrows and OK, for the input menu); at the bottom the VOL
-/// rocker, Wake (Wake-on-LAN, from deep standby), Mute and Back, and Source as the wide key.
-struct TvIrScreen: View {
-    @EnvironmentObject private var vm: HomeModel
-    @Environment(\.term) private var term
-    let onWake: () -> Void
-
-    var body: some View {
-        IrPage(title: vm.title(.tvIr), power: TvIrKeys.power, volumeUp: TvIrKeys.volumeUp, volumeDown: TvIrKeys.volumeDown, pad: {
-            IrDirectionPad()
-        }, cluster: { ready in
-            HStack(spacing: 6) {
-                // Wake-on-LAN (tv-remote's "TV on"): not IR, a packet to the TV's MAC address (Settings > TV).
-                KeyButton(description: "Wake the TV (Wake-on-LAN)", height: 60, look: .primary, shape: term.crt ? nil : KeyShape(radius: 30), onClick: onWake) { color in
-                    Text(term.crt ? "WAKE" : "Wake").font(term.font(term.crt ? 18 : 16, bold: !term.crt)).foregroundColor(color).lineLimit(1)
-                }
-                IrClusterKey(key: TvIrKeys.mute, crtText: "MUTE", glyph: "speaker-off").disabled(!ready)
-                IrClusterKey(key: TvIrKeys.back, crtText: "BACK", glyph: "back").disabled(!ready)
-            }
-            IrKeyButton(key: TvIrKeys.source, crtText: "SOURCE", glyph: nil, height: 56, glassText: "Source", look: .primary,
-                        fontSize: 17, shape: term.crt ? nil : KeyShape(radius: 28))
-                .disabled(!ready)
-        })
-    }
-}
 
 /// The HDMI switch (its own IR remote): five inputs and "next", as large keys.
 struct HdmiScreen: View {
@@ -186,23 +147,6 @@ struct IrKeyButton: View {
     }
 }
 
-/// tv-remote's cluster key for IR: a wide text key in the CRT style, a round icon key in the glass style.
-struct IrClusterKey: View {
-    @Environment(\.term) private var term
-    let key: IrKey
-    let crtText: String
-    let glyph: String?
-    var glassText: String?
-
-    var body: some View {
-        if term.crt || glyph == nil {
-            IrKeyButton(key: key, crtText: crtText, glyph: glyph, height: 60, glassText: glassText, shape: term.crt ? nil : KeyShape(radius: 30))
-        } else {
-            IrKeyButton(key: key, crtText: crtText, glyph: glyph, width: 60, height: 60, shape: .round).frame(maxWidth: .infinity)
-        }
-    }
-}
-
 /// An IR key that repeats while held: "+" or "−", or with `arrow` ("up", "down", "left", "right") a triangle (CRT) or
 /// a chevron (glass).
 struct IrRepeatKey: View {
@@ -211,16 +155,14 @@ struct IrRepeatKey: View {
     let key: IrKey
     var text = ""
     var arrow: String?
-    var width: CGFloat?
     var height: CGFloat? = 64
     var size: CGFloat = 32
     var shape: KeyShape?
-    var ghost = false
     var repeats = true
 
     var body: some View {
-        KeyButton(description: key.label, width: width, height: height, repeats: repeats, repeatEvery: irRepeatMs, look: arrow == nil ? .primary : .normal,
-                  ghost: ghost, shape: shape ?? (term.crt ? nil : .round), identifier: "ir-" + key.bridgeName,
+        KeyButton(description: key.label, height: height, repeats: repeats, repeatEvery: irRepeatMs, look: arrow == nil ? .primary : .normal,
+                  shape: shape ?? (term.crt ? nil : .round), identifier: "ir-" + key.bridgeName,
                   onPress: { vm.press(key, repeated: $0) }) { color in
             if let arrow {
                 if term.crt { Solid(name: "tri-" + arrow, color: color, size: size) } else { Glyph(name: arrow, color: color, size: size, strokeWidth: 2.4) }
@@ -252,52 +194,10 @@ private struct IrRocker: View {
     }
 }
 
-/// A volume pair side by side (− VOL +) for custom-page blocks; both repeat while held.
-struct IrVolumeRow: View {
-    @Environment(\.term) private var term
-    let down: IrKey
-    let up: IrKey
-
-    var body: some View {
-        HStack(spacing: 8) {
-            IrRepeatKey(key: down, text: "−", size: 30)
-            TText("VOL", size: 12, color: term.dim)
-            IrRepeatKey(key: up, text: "+", size: 30)
-        }
-    }
-}
-
 struct Notice: View {
     @Environment(\.term) private var term
     let text: String
     var body: some View {
         TText("⚠ " + text, size: 14).padding(Dimens.rowPadding).frame(maxWidth: .infinity, alignment: .leading).pane(glowColor: term.warn)
-    }
-}
-
-/// The TV's arrows and OK over IR, in the current style; arrows repeat while held.
-struct IrDirectionPad: View {
-    @EnvironmentObject private var vm: HomeModel
-    @Environment(\.term) private var term
-
-    var body: some View {
-        DirectionPad { direction, size in
-            IrRepeatKey(key: irKey(direction), arrow: direction.rawValue, width: size, height: size, size: term.crt ? 30 : 32,
-                        shape: term.crt ? nil : .round, ghost: !term.crt)
-        } ok: { size in
-            KeyButton(description: "OK", width: size, height: size, look: .action, strong: true, shape: term.crt ? nil : .round,
-                      identifier: "ir-" + TvIrKeys.ok.bridgeName, onPress: { _ in vm.press(TvIrKeys.ok) }) { color in
-                Text("OK").font(term.font(term.crt ? 26 : 22, bold: true)).foregroundColor(color).textGlow(color, on: term.crt)
-            }
-        }
-    }
-
-    private func irKey(_ d: PadDirection) -> IrKey {
-        switch d {
-        case .up: return TvIrKeys.up
-        case .down: return TvIrKeys.down
-        case .left: return TvIrKeys.left
-        case .right: return TvIrKeys.right
-        }
     }
 }

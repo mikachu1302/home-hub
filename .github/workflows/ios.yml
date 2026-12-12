@@ -111,8 +111,13 @@ jobs:
           shot output-sheet-glass       -demoStyle glass -demoSection SWITCHES -demoOutput YES
           shot amp-crt                  -demoStyle crt   -demoSection AMP
           shot amp-glass-pride          -demoStyle glass -demoPalette pride -demoSection AMP
-          shot tv-ir-glass              -demoStyle glass -demoSection TV_IR
-          shot tv-ir-crt-amber          -demoStyle crt   -demoPalette amber -demoSection TV_IR
+          shot tv-glass                 -demoStyle glass -demoSection TV_IR
+          shot tv-crt-amber             -demoStyle crt   -demoPalette amber -demoSection TV_IR
+          shot tv-inputs-glass-pride    -demoStyle glass -demoPalette pride -demoSection TV_IR -demoHisensePage 1
+          shot tv-inputs-crt            -demoStyle crt   -demoSection TV_IR -demoHisensePage 1
+          shot tv-standby-glass         -demoStyle glass -demoSection TV_IR -demoHisense standby
+          shot tv-pairing-glass         -demoStyle glass -demoSection TV_IR -demoHisense pairing
+          shot tv-setup-crt             -demoStyle crt   -demoSection TV_IR -demoHisense setup
           shot hdmi-glass-pride         -demoStyle glass -demoPalette pride -demoSection HDMI
           shot hdmi-crt                 -demoStyle crt   -demoSection HDMI
           shot atv-glass                -demoStyle glass -demoSection TV

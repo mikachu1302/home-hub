@@ -14,19 +14,22 @@ private struct BodyText: View {
 struct TvSection: View {
     @EnvironmentObject private var vm: RemoteViewModel
     let onAddApp: () -> Void
+    let onSwitchToTv: () -> Void
 
     var body: some View {
         Group {
             if vm.pairing != .none {
                 PairingScreen(state: vm.pairing)
             } else if let tv = vm.paired, !vm.addingTv {
-                RemoteScreen(tv: tv, onAddApp: onAddApp)
+                RemoteScreen(tv: tv, onAddApp: onAddApp, onSwitchToTv: onSwitchToTv)
             } else {
                 // `addingTv`: the user asked to add a TV (here or in Settings), so the search starts at once.
                 FindTvScreen(adding: vm.addingTv)
             }
         }
         .modifier(ConnectWhileVisible())
+        // Home Hub: the volume keys go to the Hisense TV's own remote once it is paired, so it is connected here too.
+        .modifier(ConnectTvWhileVisible(enabled: vm.settings.tvVolume))
         // Back cancels pairing, then adding a TV, before it leaves the page (Android: its BackHandlers).
         .backHandler(enabled: vm.addingTv && vm.pairing == .none) { vm.cancelAddTv() }
         .backHandler(enabled: vm.pairing != .none) { vm.cancelPairing() }

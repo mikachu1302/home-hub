@@ -35,7 +35,9 @@ Status as of 2026-11-10. Keep this file current; it is the single source of trut
 
 ### Hisense TV (VIDAA) – from the `tv-remote` project notes (AGENTS.md)
 - Already handled over the network by `tv-remote`: volume/mute with level readback (UPnP) and power on (Wake-on-LAN).
-- **Not possible over the network:** power off and input switching. VIDAA's own remote protocol needs a Hisense-issued client certificate, and a phone as Bluetooth remote was tried and dropped. The notes conclude these need a Wi-Fi IR bridge, which is what the ATOM Lite is.
+- **Superseded 2026-12-12:** the TV's own remote protocol does work with a certificate the user imports; the TV page
+  uses it now ("TV page over the network" below). What follows is the state before that.
+- **Not possible over the network (as believed then):** power off and input switching. VIDAA's own remote protocol needs a Hisense-issued client certificate, and a phone as Bluetooth remote was tried and dropped. The notes conclude these need a Wi-Fi IR bridge, which is what the ATOM Lite is.
 - So the IR bridge also carries the TV's *power off*, *input* (and any other key) buttons. Volume and power on stay with UPnP / Wake-on-LAN.
 - **Remote (model 58A6FG, voice remote):** phone-camera test on 2026-11-10: the **Onkyo remote shows an IR flash** (so the camera can see IR and the amp is capturable), the **Hisense remote shows nothing**, so it is most likely Bluetooth/RF only. The remote's `ERF…` code (inside the battery compartment) is not yet known.
 - **The TV accepts IR** (verified 2026-11-14): VIDAA database codes (NEC `00 BF`) for power, source, arrows, OK, back and mute work through the bridge (docs/PROTOCOLS.md). So power off and input switching go over IR, the rest over the network.
@@ -185,6 +187,40 @@ The user's call: port everything, leave `tv-remote` itself as it is. Its code mo
 - [ ] Try an "all on" action on the real devices (stick, TV, amp)
 - [x] TV settings shared between phones (2026-11-17): the TV for volume as household, remote behaviour and app shortcuts as preferences; the pairing stays per phone (docs/SHARING.md)
 
+### TV page over the network – the TV's own remote protocol (2026-12-12)
+
+A probe outside this repo showed that the Hisense TV's own protocol (VIDAA: MQTT over TLS, port 36669) works on the
+real TV: pairing with a PIN, keys, power off and on from quick-start standby, direct input switching by the TV's own
+ids, volume, and the TV reports every change. So the TV page stopped using the IR Bridge (docs/PROTOCOLS.md, "Hisense
+TV"; docs/DESIGN.md).
+
+Decided (the user's call): **Hisense's client certificate is imported in the app** from the user's own PEM file
+(Settings > TV), stored encrypted, never in the repo or the builds. Wake-on-LAN stays, for deep standby.
+
+- [x] Core in both apps, against `spec/fixtures/vidaa.json`: login derivation (checked against `vidaa-control` 1.1.0),
+      MQTT packets, the TV's state, tokens, PEM import
+- [x] Android: client (TLS with the imported certificate, the TV pinned), TV page (power, D-pad, Home, Menu, Back,
+      Exit, Mute, volume with the reported level, Wake, Input; a swipe to the inputs by their names on the TV), pairing
+      on the page, certificate and pairing in Settings > TV, the TV's custom-page blocks; session tested against a
+      loopback fake
+- [x] The Android TV page's volume and mute over the TV's own protocol once it is paired (UPnP made the TV ask on
+      screen every time); the TV page's pager dots plain
+- [x] A key at the bottom of each of the two pages straight to the other ("TV" / "ATV"); the TV page's header like
+      the Android TV page's (link icon, what is on screen as a chip)
+- [x] Action steps over the TV's protocol: TV on (falls back to Wake-on-LAN), TV off, TV input by name, mute, input
+      menu, home; the TV's IR keys left the editor
+- [x] On the real TV from the Android phone (2026-12-12): import, pairing, keys
+- [x] iOS: the same, written without a Mac (demo mode: `-demoHisense remote|standby|pairing|setup`,
+      `-demoHisensePage 0|1`)
+- [ ] iOS: first CI run of the new code (build, tests, screenshots) after the next push
+- [x] Real TV, Android: no more prompt on the TV from the Android TV page's volume keys (the user, 2026-12-12)
+- [ ] Real TV, Android: token after 7 days (refresh)
+- [ ] Real TV: does it accept the phone's own client id? (The app falls back to the TV's MAC as the id, which the probe
+      used; docs/PROTOCOLS.md.) Two phones connected at once?
+- [ ] Real TV, iPhone: the same checks
+- *Later, only when wanted:* the TV's apps, a "TV · inputs" block for custom pages, reading the Wake-on-LAN MAC from the TV's description (`macWifi`), removing the TV's IR buttons from
+  the bridge.
+
 ### iOS (after the first slice)
 Decision 2026-11-10: **Android first, iPhone after the first slice**, not both at once. Reasons: the model is still
 moving, so two codebases would double every change; iOS can only be built and tested through GitHub Actions (no Mac),
@@ -240,6 +276,7 @@ contract: `docs/PROTOCOLS.md`, `docs/SHARING.md` and `spec/fixtures/`. Rules for
 
 **Step 3 – IR and TV**
 - [x] IR Bridge client (digest login, tested against a fake bridge), the Amplifier, TV (IR) and HDMI Switch pages
+      (the TV page left IR on 2026-12-12, above)
 - [x] The Android TV page: tv-remote's Swift core and `Platform/` copied, with Home Hub's changes (LAN check on every
       socket, connected only while a remote page shows, actions, shared settings)
 - [x] Find devices by probing the /24; Wake-on-LAN also to the TV's own address (no multicast entitlement)

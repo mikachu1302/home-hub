@@ -41,13 +41,24 @@ struct AndroidTvBlock: View {
     }
 }
 
-/// − VOL n + and mute in one row: tv-remote's volume keys (the TV's own volume over UPnP when it is set up).
+/// The volume the Android TV page shows (Home Hub): the Hisense TV's own remote reports it once this phone is paired
+/// with the TV; else the TV over UPnP when it answers; else whatever the stick reports.
+@MainActor
+func shownVolume(_ vm: RemoteViewModel, _ remote: TvViewModel) -> Volume? {
+    if vm.settings.tvVolume && remote.remotePaired {
+        return remote.state.volume.map { Volume(level: $0, max: 100, muted: remote.state.muted == true) }
+    }
+    return vm.audio.map { Volume(level: $0.level, max: 100, muted: $0.muted) } ?? vm.tvState.volume
+}
+
+/// − VOL n + and mute in one row: tv-remote's volume keys (the TV's own volume when it is set up, `shownVolume`).
 private struct VolumeBlock: View {
     @EnvironmentObject private var vm: RemoteViewModel
+    @EnvironmentObject private var hisense: TvViewModel
     @Environment(\.term) private var term
 
     var body: some View {
-        let volume = vm.audio.map { Volume(level: $0.level, max: 100, muted: $0.muted) } ?? vm.tvState.volume
+        let volume = shownVolume(vm, hisense)
         let muted = volume?.muted == true
         let shape: KeyShape? = term.crt ? nil : .round
         HStack(spacing: 8) {

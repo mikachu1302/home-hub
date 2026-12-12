@@ -43,7 +43,7 @@ import io.github.mikachu1302.homehub.ui.TTextButton
  * come from ui/ControlPage, as on every control page.
  */
 @Composable
-fun TvSection(vm: RemoteViewModel, onAddApp: () -> Unit) {
+fun TvSection(vm: RemoteViewModel, onAddApp: () -> Unit, onSwitchToTv: () -> Unit) {
     val paired by vm.paired.collectAsStateWithLifecycle()
     val pairing by vm.pairing.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -52,6 +52,8 @@ fun TvSection(vm: RemoteViewModel, onAddApp: () -> Unit) {
     BackHandler(enabled = adding && pairing == PairingUi.None) { vm.cancelAddTv() }
 
     ConnectWhileVisible(vm)
+    // Home Hub: the volume keys go to the Hisense TV's own remote once it is paired, so it is connected here too.
+    if (settings.tvVolume) io.github.mikachu1302.homehub.ui.ConnectTvWhileVisible(androidx.lifecycle.viewmodel.compose.viewModel())
     // Keep-awake and theater mode: Home Hub applies them on every control page (MainActivity, ui/ControlPage.kt).
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalSettings provides settings) {
@@ -61,7 +63,7 @@ fun TvSection(vm: RemoteViewModel, onAddApp: () -> Unit) {
                 // [adding]: the user asked to add a TV (here or in Settings), so the search starts at once.
                 tv == null || adding -> FindTvScreen(vm, adding = adding)
                 // Its settings and app shortcuts are in Settings > Android TV (Home Hub); "+" in the app row opens them.
-                else -> RemoteScreen(tv, vm, onAddApp = onAddApp)
+                else -> RemoteScreen(tv, vm, onAddApp = onAddApp, onSwitchToTv = onSwitchToTv)
             }
         }
     }

@@ -1,0 +1,172 @@
+{
+  "description": "The Hisense TV's remote protocol (VIDAA: MQTT over TLS, core/Vidaa.kt and core/Mqtt.kt; docs/PROTOCOLS.md). All values are made up; the shapes follow what a VIDAA TV sent on 2026-12-12. 'mac': text -> the MAC as the login needs it, or null. 'protocol': the TV's UPnP description -> the protocol version and the login schemes to try. 'login': client id, time (seconds) and scheme -> the MQTT login (expected values computed with vidaa-control 1.1.0). 'mqtt.encode': a packet the app sends -> its bytes (hex). 'mqtt.decode': chunks of bytes from the broker (hex) -> the packets, or the error. 'state': messages from the TV in order (topic, payload as text) -> the state after them (missing keys: nothing reported). 'pin': the TV's answer to the PIN -> accepted, refused or null (not an answer). 'token': a tokenissuance message at 'now' -> the tokens. 'tokenState': a stored pairing at 'now' -> valid, refresh or expired. 'pinPayload': the typed PIN -> the payload, or null. 'identity': PEM text -> certificate and PKCS#8 key (base64), or the error shown; the DER in these is a few made-up bytes, not a real certificate or key. 'der': a PKCS#8 RSA key -> the PKCS#1 key inside (base64), or null.",
+  "mac": [
+    {"input": "02:00:00:aa:bb:01", "expected": "02:00:00:AA:BB:01"},
+    {"input": " 02-00-00-AA-BB-01 ", "expected": "02:00:00:AA:BB:01"},
+    {"input": "020000aabb01", "expected": "02:00:00:AA:BB:01"},
+    {"input": "02:00:00:AA:BB", "expected": null},
+    {"input": "02:00:00:AA:BB:0G", "expected": null},
+    {"input": "", "expected": null}
+  ],
+  "protocol": [
+    {"name": "In the model description", "input": "<root><device><friendlyName>Living room TV</friendlyName><modelDescription>vidaa_support=1\ntransport_protocol=3290\nmacWifi=020000aabb01</modelDescription></device></root>", "expected": 3290, "auth": ["modern"]},
+    {"name": "As an element", "input": "<root><transport_protocol>3100</transport_protocol></root>", "expected": 3100, "auth": ["middle"]},
+    {"name": "Old TV", "input": "transport_protocol: 2150", "expected": 2150, "auth": ["legacy"]},
+    {"name": "Just below modern", "input": "transport_protocol=3289", "expected": 3289, "auth": ["middle"]},
+    {"name": "Not said: try all, newest first", "input": "<root><device><friendlyName>TV</friendlyName></device></root>", "expected": null, "auth": ["modern", "middle", "legacy"]}
+  ],
+  "login": [
+    {"client": "02:00:00:AA:BB:01", "time": 1781000000, "auth": "legacy", "clientId": "02:00:00:AA:BB:01$his$20738C_vidaacommon_001", "username": "his$1781000000", "password": "0C74E70E14848BE92BB3E49FE0FEECD3"},
+    {"client": "02:00:00:AA:BB:01", "time": 1781000000, "auth": "middle", "clientId": "02:00:00:AA:BB:01$his$20738C_vidaacommon_001", "username": "his$6239759786148384296", "password": "0C74E70E14848BE92BB3E49FE0FEECD3"},
+    {"client": "02:00:00:AA:BB:01", "time": 1781000000, "auth": "modern", "clientId": "02:00:00:AA:BB:01$his$20738C_vidaacommon_001", "username": "his$6239759786148384296", "password": "8D09DB84F652B2EC6225F97599E3B0B8"},
+    {"client": "02:00:00:AA:BB:01", "time": 1700000009, "auth": "legacy", "clientId": "02:00:00:AA:BB:01$his$20738C_vidaacommon_001", "username": "his$1700000009", "password": "F2576704AF23BAF4F848CDF2A0160BAC"},
+    {"client": "02:00:00:AA:BB:01", "time": 1700000009, "auth": "modern", "clientId": "02:00:00:AA:BB:01$his$20738C_vidaacommon_001", "username": "his$6239759786369374305", "password": "0C1D698F3F65EEC7481963E2CF0B2135"},
+    {"client": "02:00:00:aa:bb:01", "time": 1781000000, "auth": "modern", "clientId": "02:00:00:aa:bb:01$his$C09169_vidaacommon_001", "username": "his$6239759786148384296", "password": "8D09DB84F652B2EC6225F97599E3B0B8"}
+  ],
+  "mqtt": {
+    "encode": [
+      {"name": "connect", "packet": "connect", "clientId": "id$1", "username": "his$2", "password": "PW", "keepAlive": 60, "expected": "101b00044d51545404c2003c0004696424310005686973243200025057"},
+      {"name": "subscribe", "packet": "subscribe", "id": 7, "topic": "/a/b", "expected": "8209000700042f612f6200"},
+      {"name": "publish a key", "packet": "publish", "topic": "/remoteapp/tv/remote_service/id$1/actions/sendkey", "payload": "KEY_OK", "expected": "303900312f72656d6f74656170702f74762f72656d6f74655f736572766963652f696424312f616374696f6e732f73656e646b65794b45595f4f4b"},
+      {"name": "ping", "packet": "ping", "expected": "c000"},
+      {"name": "disconnect", "packet": "disconnect", "expected": "e000"}
+    ],
+    "decode": [
+      {"name": "accepted", "chunks": ["20020000"], "expected": [{"type": "connack", "code": 0}]},
+      {"name": "refused, not authorised", "chunks": ["20020005"], "expected": [{"type": "connack", "code": 5}]},
+      {"name": "a message in two chunks, then a ping answer in the same chunk", "chunks": ["300e00022f737b22", "61223a22c3a4227dd000"], "expected": [{"type": "publish", "topic": "/s", "payload": "{\"a\":\"ä\"}"}, {"type": "pingresp"}]},
+      {"name": "split inside the header", "chunks": ["30", "0e00022f737b2261223a22c3a4227d"], "expected": [{"type": "publish", "topic": "/s", "payload": "{\"a\":\"ä\"}"}]},
+      {"name": "QoS 1 carries a packet id", "chunks": ["320800022f7300096869"], "expected": [{"type": "publish", "topic": "/s", "payload": "hi"}]},
+      {"name": "subscribe answer and an unknown packet", "chunks": ["9003000700", "4002000a"], "expected": [{"type": "suback"}, {"type": "other"}]},
+      {"name": "nothing complete yet", "chunks": ["300e0002"], "expected": []},
+      {"name": "length runs on", "chunks": ["30ffffffff01"], "error": true},
+      {"name": "too large", "chunks": ["30ffffff7f"], "error": true},
+      {"name": "topic longer than the packet", "chunks": ["300300092f"], "error": true}
+    ]
+  },
+  "state": [
+    {
+      "name": "Nothing yet",
+      "messages": [],
+      "expected": {}
+    },
+    {
+      "name": "An input with the user's label, then volume and mute",
+      "messages": [
+        {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "{\"statetype\":\"sourceswitch\",\"sourceid\":\"HDMI1\",\"sourcename\":\"HDMI1\",\"is_signal\":1,\"is_lock\":0,\"hotel_mode\":0,\"displayname\":\"Console\"}"},
+        {"topic": "/remoteapp/mobile/broadcast/platform_service/actions/volumechange", "payload": "{\"volume_type\":2,\"volume_value\":0}"},
+        {"topic": "/remoteapp/mobile/broadcast/platform_service/actions/volumechange", "payload": "{\"volume_type\":0,\"volume_value\":46}"}
+      ],
+      "expected": {"on": true, "sourceId": "HDMI1", "showing": "Console", "volume": 46, "muted": false}
+    },
+    {
+      "name": "The input menu over the picture keeps the input",
+      "messages": [
+        {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "{\"statetype\":\"sourceswitch\",\"sourceid\":\"HDMI2\",\"sourcename\":\"HDMI2\",\"displayname\":\"HDMI2\"}"},
+        {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "{\"statetype\":\"remote_launcher\"}"}
+      ],
+      "expected": {"on": true, "sourceId": "HDMI2", "showing": "HDMI2"}
+    },
+    {
+      "name": "An app takes the screen",
+      "messages": [
+        {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "{\"statetype\":\"sourceswitch\",\"sourceid\":\"HDMI2\",\"sourcename\":\"HDMI2\",\"displayname\":\"\"}"},
+        {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "{\"statetype\":\"app\",\"name\":\"Example Video\",\"url\":\"example\"}"}
+      ],
+      "expected": {"on": true, "showing": "Example Video"}
+    },
+    {
+      "name": "The tuner: its label without the arrow",
+      "messages": [
+        {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "{\"statetype\":\"sourceswitch\",\"sourceid\":\"TV\",\"sourcename\":\"TV\",\"displayname\":\"TV Channels▶\"}"}
+      ],
+      "expected": {"on": true, "sourceId": "TV", "showing": "TV Channels"}
+    },
+    {
+      "name": "Quick-start standby keeps what was known",
+      "messages": [
+        {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "{\"statetype\":\"sourceswitch\",\"sourceid\":\"HDMI1\",\"sourcename\":\"HDMI1\",\"displayname\":\"Console\"}"},
+        {"topic": "/remoteapp/mobile/broadcast/platform_service/actions/volumechange", "payload": "{\"volume_type\":0,\"volume_value\":12}"},
+        {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "{\"statetype\":\"fake_sleep_0\"}"}
+      ],
+      "expected": {"on": false, "sourceId": "HDMI1", "showing": "Console", "volume": 12}
+    },
+    {
+      "name": "Muted; the older volume topic; a level out of range is ignored",
+      "messages": [
+        {"topic": "/remoteapp/mobile/broadcast/ui_service/volume", "payload": "{\"volume_type\":0,\"volume_value\":7}"},
+        {"topic": "/remoteapp/mobile/broadcast/platform_service/actions/volumechange", "payload": "{\"volume_type\":2,\"volume_value\":1}"},
+        {"topic": "/remoteapp/mobile/broadcast/platform_service/actions/volumechange", "payload": "{\"volume_type\":0,\"volume_value\":400}"},
+        {"topic": "/remoteapp/mobile/broadcast/platform_service/actions/volumechange", "payload": "{\"volume_type\":0}"}
+      ],
+      "expected": {"volume": 7, "muted": true}
+    },
+    {
+      "name": "The source list: labels, an entry without an id, a doubled id",
+      "messages": [
+        {"topic": "/remoteapp/mobile/02:00:00:AA:BB:01$his$20738C_vidaacommon_001/ui_service/data/sourcelist", "payload": "[{\"sourceid\":\"TV\",\"sourcename\":\"TV\",\"displayname\":\"TV Channels▶\",\"is_signal\":\"1\"},{\"sourceid\":\"HDMI1\",\"sourcename\":\"HDMI1\",\"displayname\":\"Console\"},{\"sourceid\":\"HDMI2\",\"sourcename\":\"HDMI2\",\"displayname\":\"HDMI2\"},{\"sourcename\":\"lost\"},{\"sourceid\":\"AVS\",\"sourcename\":\"AV\"},{\"sourceid\":\"HDMI1\",\"sourcename\":\"again\"},7]"}
+      ],
+      "expected": {"sources": [
+        {"id": "TV", "name": "TV", "displayName": "TV Channels▶", "label": "TV Channels"},
+        {"id": "HDMI1", "name": "HDMI1", "displayName": "Console", "label": "Console"},
+        {"id": "HDMI2", "name": "HDMI2", "displayName": "HDMI2", "label": "HDMI2"},
+        {"id": "AVS", "name": "AV", "displayName": "", "label": "AV"}
+      ]}
+    },
+    {
+      "name": "Broken and foreign messages change nothing; JSON inside a JSON string is read",
+      "messages": [
+        {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "\"{\\\"statetype\\\":\\\"sourceswitch\\\",\\\"sourceid\\\":\\\"HDMI3\\\",\\\"sourcename\\\":\\\"HDMI3\\\"}\""},
+        {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "not json"},
+        {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "[1,2]"},
+        {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "{\"sourceid\":\"HDMI1\"}"},
+        {"topic": "/remoteapp/mobile/x/ui_service/data/sourcelist", "payload": "{}"},
+        {"topic": "/remoteapp/mobile/broadcast/other", "payload": "{\"statetype\":\"fake_sleep_0\"}"}
+      ],
+      "expected": {"on": true, "sourceId": "HDMI3", "showing": "HDMI3"}
+    }
+  ],
+  "pin": [
+    {"topic": "/remoteapp/mobile/c/ui_service/data/authenticationcode", "payload": "{\"result\":1}", "expected": true},
+    {"topic": "/remoteapp/mobile/c/ui_service/data/authenticationcode", "payload": "{\"result\":100,\"info\":\"wrong\"}", "expected": false},
+    {"topic": "/remoteapp/mobile/c/ui_service/data/authentication", "payload": "\"{\\\"result\\\":1}\"", "expected": true},
+    {"topic": "/remoteapp/mobile/c/ui_service/data/authentication", "payload": "{\"statetype\":\"authenticationcode\"}", "expected": null},
+    {"topic": "/remoteapp/mobile/c/ui_service/data/authentication", "payload": "\"\"", "expected": null},
+    {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "{\"result\":1}", "expected": null}
+  ],
+  "pinPayload": [
+    {"input": "1234", "expected": "{\"authNum\":1234}"},
+    {"input": " 0420 ", "expected": "{\"authNum\":420}"},
+    {"input": "123", "expected": null},
+    {"input": "12345", "expected": null},
+    {"input": "12a4", "expected": null}
+  ],
+  "token": [
+    {"name": "Tokens with their own durations", "topic": "/remoteapp/mobile/c/platform_service/data/tokenissuance", "payload": "{\"accesstoken\":\"made-up-access\",\"accesstoken_time\":\"1781000000\",\"accesstoken_duration_day\":2,\"refreshtoken\":\"made-up-refresh\",\"refreshtoken_time\":\"1781000000\",\"refreshtoken_duration_day\":10}", "now": 1781000000, "expected": {"access": "made-up-access", "refresh": "made-up-refresh", "accessUntil": 1781172800, "refreshUntil": 1781864000}},
+    {"name": "Default durations: 7 and 30 days", "topic": "/remoteapp/mobile/c/platform_service/data/tokenissuance", "payload": "{\"accesstoken\":\"a\"}", "now": 1000, "expected": {"access": "a", "refresh": "", "accessUntil": 605800, "refreshUntil": 2593000}},
+    {"name": "No token in it", "topic": "/remoteapp/mobile/c/platform_service/data/tokenissuance", "payload": "{\"refreshtoken\":\"r\"}", "now": 1000, "expected": null},
+    {"name": "Another topic", "topic": "/remoteapp/mobile/c/ui_service/data/authentication", "payload": "{\"accesstoken\":\"a\"}", "now": 1000, "expected": null}
+  ],
+  "tokenState": [
+    {"name": "Fresh", "accessUntil": 10000, "refreshUntil": 50000, "refresh": "r", "now": 9700, "expected": "valid"},
+    {"name": "Five minutes early", "accessUntil": 10000, "refreshUntil": 50000, "refresh": "r", "now": 9701, "expected": "refresh"},
+    {"name": "No refresh token", "accessUntil": 10000, "refreshUntil": 50000, "refresh": "", "now": 9701, "expected": "expired"},
+    {"name": "Both ran out", "accessUntil": 10000, "refreshUntil": 50000, "refresh": "r", "now": 49701, "expected": "expired"}
+  ],
+  "identity": [
+    {"name": "One file with both, text around the blocks", "input": "Bag Attributes\n    friendlyName: made up\n-----BEGIN CERTIFICATE-----\nMAMC\nAQc=\n-----END CERTIFICATE-----\nBag Attributes\n-----BEGIN PRIVATE KEY-----\nMBwCAQAwDQYJKoZIhvcNAQEBBQAECDAGAgEBAgEC\n-----END PRIVATE KEY-----\n", "expected": {"cert": "MAMCAQc=", "key": "MBwCAQAwDQYJKoZIhvcNAQEBBQAECDAGAgEBAgEC"}},
+    {"name": "Key first, PKCS#1, Windows line ends", "input": "-----BEGIN RSA PRIVATE KEY-----\r\nMAYCAQECAQI=\r\n-----END RSA PRIVATE KEY-----\r\n-----BEGIN CERTIFICATE-----\r\nMAMCAQc=\r\n-----END CERTIFICATE-----\r\n", "expected": {"cert": "MAMCAQc=", "key": "MBwCAQAwDQYJKoZIhvcNAQEBBQAECDAGAgEBAgEC"}},
+    {"name": "Only the certificate", "input": "-----BEGIN CERTIFICATE-----\nMAMCAQc=\n-----END CERTIFICATE-----\n", "error": "The certificate is there, its private key is missing. Choose both files."},
+    {"name": "Only the key", "input": "-----BEGIN PRIVATE KEY-----\nMBwCAQAwDQYJKoZIhvcNAQEBBQAECDAGAgEBAgEC\n-----END PRIVATE KEY-----\n", "error": "The private key is there, the certificate is missing. Choose both files."},
+    {"name": "Something else", "input": "hello", "error": "No certificate found. Choose the PEM file with the certificate and its private key."},
+    {"name": "Password-protected key", "input": "-----BEGIN CERTIFICATE-----\nMAMCAQc=\n-----END CERTIFICATE-----\n-----BEGIN ENCRYPTED PRIVATE KEY-----\nMAMCAQc=\n-----END ENCRYPTED PRIVATE KEY-----\n", "error": "The private key is password-protected. Export it without a password."},
+    {"name": "Two certificates", "input": "-----BEGIN CERTIFICATE-----\nMAMCAQc=\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMAMCAQc=\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nMBwCAQAwDQYJKoZIhvcNAQEBBQAECDAGAgEBAgEC\n-----END PRIVATE KEY-----\n", "error": "More than one certificate or key. Choose one of each."},
+    {"name": "An empty block", "input": "-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nMBwCAQAwDQYJKoZIhvcNAQEBBQAECDAGAgEBAgEC\n-----END PRIVATE KEY-----\n", "error": "The file is damaged."}
+  ],
+  "der": [
+    {"name": "PKCS#8 RSA key", "input": "MBwCAQAwDQYJKoZIhvcNAQEBBQAECDAGAgEBAgEC", "expected": "MAYCAQECAQI="},
+    {"name": "Not PKCS#8", "input": "MAYCAQECAQI=", "expected": null},
+    {"name": "Cut off", "input": "MBwCAQAwDQYJKoZIhvcNAQEBBQAECDAG", "expected": null},
+    {"name": "Empty", "input": "", "expected": null}
+  ]
+}

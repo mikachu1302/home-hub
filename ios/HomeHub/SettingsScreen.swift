@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import HomeHubCore
 
 // MARK: - building blocks (tv-remote's settings parts)
@@ -173,6 +174,7 @@ enum SettingsPage: String, CaseIterable {
 struct SettingsScreen: View {
     @EnvironmentObject private var vm: HomeModel
     @EnvironmentObject private var tvVm: RemoteViewModel
+    @EnvironmentObject private var hisense: TvViewModel
     @Environment(\.term) private var term
     @State private var page: SettingsPage?
     /// Opened at a page by another page (the Android TV page's "+": app shortcuts)? Then back returns there.
@@ -199,7 +201,8 @@ struct SettingsScreen: View {
                 case .devices: DevicesPage()
                 case .bridge: BridgePage()
                 case .remote: RemoteSettingsPage()
-                case .tv: TvSettingsPage()
+                // "Pair" starts the pairing and shows it where it runs: on the TV page.
+                case .tv: TvSettingsPage(onPair: { hisense.startPairing(); vm.open(.tvIr) })
                 case .androidTv: AndroidTvSettingsPage(onApps: { page = .apps }, onAddTv: { tvVm.beginAddTv(); vm.open(.tv) })
                 case .apps: AppShortcutsScreen()
                 case .look: LookPage()
@@ -236,12 +239,20 @@ struct SettingsScreen: View {
         let r = tvVm.settings
         let remote = [r.haptics ? "haptics" : nil, r.keepAwake ? "keep awake" : nil, r.theater ? "theater" : nil].compactMap { $0 }.joined(separator: ", ")
         NavRow(title: "Remote", subtitle: remote.isEmpty ? "Keys and screen" : remote.capitalizedFirst) { page = .remote }
-        NavRow(title: "TV", subtitle: tvVm.audioTv.map { $0.name + " · volume" + ($0.mac != nil ? ", Wake-on-LAN" : "") } ?? "Network volume and Wake-on-LAN not set up") { page = .tv }
+        NavRow(title: "TV", subtitle: tvLine) { page = .tv }
         NavRow(title: "Android TV", subtitle: tvVm.paired.map { "\($0.name) · app shortcuts" } ?? "No stick paired yet") { page = .androidTv }
         NavRow(title: "Look", subtitle: "\(vm.appearance.style.label) · \(Palette.byId(vm.appearance.palette).name)") { page = .look }
         NavRow(title: "Share", subtitle: "With another phone") { page = .share }
         InfoText(text: "Home Hub \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · talks only to devices on your network.")
             .padding(.top, 12)
+    }
+}
+
+extension SettingsScreen {
+    /// The TV row's summary: what is set up for the TV.
+    fileprivate var tvLine: String {
+        guard let tv = tvVm.audioTv else { return "Not set up" }
+        return tv.name + " · volume" + (tv.mac != nil ? ", Wake-on-LAN" : "") + (hisense.paired ? ", remote" : "")
     }
 }
 
@@ -488,10 +499,14 @@ private struct RemoteSettingsPage: View {
     }
 }
 
-/// Settings > TV: the TV's own volume over the network and switching it on (Wake-on-LAN).
+/// Settings > TV: which TV it is (its address, volume over UPnP, Wake-on-LAN) and its remote control (the TV page):
+/// the certificate import and the pairing. `onPair` goes to the TV page, where pairing runs.
 private struct TvSettingsPage: View {
     @EnvironmentObject private var vm: RemoteViewModel
+    /// Observed so the volume line follows the pairing made or forgotten below.
+    @EnvironmentObject private var hisense: TvViewModel
     @Environment(\.term) private var term
+    let onPair: () -> Void
     @State private var choosing = false
     @State private var waited = false
 
@@ -533,13 +548,124 @@ private struct TvSettingsPage: View {
             waited = true
         }
         .sheet(isPresented: $choosing) { ChooseAudioTvSheet().themed(term).environmentObject(vm) }
+        TvRemoteSection(onPair: onPair)
     }
 
     private func status(_ current: AudioTv?) -> String {
         guard current != nil else { return "Volume: the stick" }
+        // Paired below: the volume keys use the TV's own remote, and UPnP (which makes the TV ask) rests.
+        if vm.tvRemoteTakesVolume { return "Volume: the TV's own remote (paired below)" }
         if let audio = vm.audio { return "Connected, volume \(audio.level)" }
         if !waited || !vm.settings.tvVolume { return vm.settings.tvVolume ? "Checking…" : "Volume keys go to the stick" }
         return "Not answering (TV off?)"
+    }
+}
+
+/// Why a picked file cannot be used, in a few words.
+private struct FileProblem: Error {
+    let reason: String
+}
+
+/// A picked file as text, or why it cannot be read (a file far larger than a certificate is refused).
+private func readSmallText(_ url: URL) -> Result<String, Error> {
+    let limit = 64 * 1024
+    // A file from the picker lies outside the app's sandbox: access is granted for the time of the read.
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    do {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: limit + 1) ?? Data()
+        if data.count > limit { return .failure(FileProblem(reason: "larger than 64 KB")) }
+        return .success(String(decoding: data, as: UTF8.self))
+    } catch {
+        return .failure(error)
+    }
+}
+
+/// The picked files as one text, or the message for the first that cannot be read. Blocking: off the main thread.
+private func readCertificateFiles(_ urls: [URL]) -> Result<String, FileProblem> {
+    var texts = [String]()
+    for url in urls {
+        switch readSmallText(url) {
+        case .success(let text): texts.append(text)
+        case .failure(let error):
+            let reason = (error as? FileProblem)?.reason ?? error.localizedDescription
+            return .failure(FileProblem(reason: "Cannot read \(url.lastPathComponent): \(reason)"))
+        }
+    }
+    return .success(texts.joined(separator: "\n"))
+}
+
+/// The TV page's two prerequisites: Hisense's client certificate (imported from the user's file) and the pairing.
+private struct TvRemoteSection: View {
+    @EnvironmentObject private var tv: TvViewModel
+    @Environment(\.term) private var term
+    let onPair: () -> Void
+    @State private var error: String?
+    @State private var picking = false
+
+    var body: some View {
+        SettingsSection(
+            title: "Remote control",
+            info: "The TV only accepts its remote protocol with Hisense's certificate, which is not part of this app. Import it "
+                + "from a PEM file (certificate and private key). It is stored encrypted on this phone and never shared. "
+                + "Then pair on the TV page."
+        )
+        SectionCard {
+            certificateRow
+            if let error { TText("⚠ " + error, size: 12, color: term.warn).fixedSize(horizontal: false, vertical: true).padding(.bottom, 8) }
+            pairingRow
+        }
+        // One file with both, or the certificate and its key as two files picked together.
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            guard let urls = try? result.get(), !urls.isEmpty else { return }
+            picked(urls)
+        }
+    }
+
+    /// Off the main thread: a cloud folder downloads the file first.
+    private func picked(_ urls: [URL]) {
+        Task { @MainActor in
+            let read = await Task.detached { readCertificateFiles(urls) }.value
+            switch read {
+            case .success(let text): error = tv.importCertificate(text)
+            case .failure(let problem): error = problem.reason
+            }
+        }
+    }
+
+    private func row(_ title: String, _ line: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(term.font(16, bold: true)).foregroundColor(term.text).lineLimit(1)
+            Text(line).font(term.font(12)).foregroundColor(term.dim)
+        }
+    }
+
+    private var certificateRow: some View {
+        HStack {
+            row("Certificate", tv.certificate ?? "Not imported")
+            Spacer(minLength: 0)
+            TButton(kind: .text, action: { picking = true }) { Text(tv.certificate == nil ? "Import" : "Replace") }
+                .accessibilityIdentifier("tv-certificate-import")
+            if tv.certificate != nil {
+                TButton(kind: .text, action: { error = nil; tv.removeCertificate() }) { Text("Remove") }
+                    .accessibilityLabel("Remove the certificate")
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var pairingRow: some View {
+        HStack {
+            row("Pairing", tv.paired ? "This phone is paired with the TV" : "Not paired")
+            Spacer(minLength: 0)
+            TButton(kind: .text, action: onPair) { Text(tv.paired ? "Pair again" : "Pair") }
+                .disabled(tv.certificate == nil)
+                .accessibilityIdentifier("tv-pair")
+            if tv.paired { TButton(kind: .text, action: { tv.forget() }) { Text("Forget") }.accessibilityLabel("Forget the pairing") }
+        }
+        .padding(.vertical, 4)
     }
 }
 

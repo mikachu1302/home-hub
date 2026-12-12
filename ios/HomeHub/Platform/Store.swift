@@ -166,8 +166,11 @@ final class Store {
 final class SecretStore {
     private let service = "io.github.mikachu1302.homehub.secrets"
     private let bridgeAccount = "ir_bridge_login"
+    private let vidaaIdentityAccount = "vidaa_identity"
+    private let vidaaPairingAccount = "vidaa_pairing"
     private let memory: Bool
     private var memoryLogin: BridgeLogin?
+    private var memoryValues = [String: String]()
 
     static let app = Demo.enabled ? SecretStore(memory: BridgeLogin(user: "demo", password: "demo")) : SecretStore()
 
@@ -189,6 +192,24 @@ final class SecretStore {
             if memory { memoryLogin = newValue; return }
             write(bridgeAccount, newValue.map { Json.text(["user": $0.user, "password": $0.password]) })
         }
+    }
+
+    /// The client certificate and key the Hisense TV asks for, imported by the user (Settings > TV); never shared.
+    var vidaaIdentity: VidaaIdentity? {
+        get { VidaaIdentity.fromJson(text(vidaaIdentityAccount)) }
+        set { setText(vidaaIdentityAccount, newValue?.toJson()) }
+    }
+
+    /// This phone's pairing with the Hisense TV (login, tokens, the TV's certificate); never shared.
+    var vidaaPairing: VidaaPairing? {
+        get { VidaaPairing.fromJson(text(vidaaPairingAccount)) }
+        set { setText(vidaaPairingAccount, newValue?.toJson()) }
+    }
+
+    private func text(_ account: String) -> String? { memory ? memoryValues[account] : read(account) }
+
+    private func setText(_ account: String, _ value: String?) {
+        if memory { memoryValues[account] = value } else { write(account, value) }
     }
 
     private func query(_ account: String) -> [String: Any] {

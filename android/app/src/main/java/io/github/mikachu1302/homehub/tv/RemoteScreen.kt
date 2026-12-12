@@ -100,7 +100,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun RemoteScreen(tv: PairedTv, vm: RemoteViewModel, onAddApp: () -> Unit) {
+fun RemoteScreen(tv: PairedTv, vm: RemoteViewModel, onAddApp: () -> Unit, onSwitchToTv: () -> Unit) {
     val link by vm.link.collectAsStateWithLifecycle()
     val state by vm.tvState.collectAsStateWithLifecycle()
     val apps by vm.apps.collectAsStateWithLifecycle()
@@ -135,9 +135,8 @@ fun RemoteScreen(tv: PairedTv, vm: RemoteViewModel, onAddApp: () -> Unit) {
     val currentApp = state.appPackage?.takeIf { state.on != false }?.let { shortcutForPackage(it, state.appLabel) }
     val on = state.on == true
     val powerLabel = "Power, " + when (state.on) { true -> "on"; false -> "off"; null -> "state unknown" }
-    val tvAudio by vm.audio.collectAsStateWithLifecycle()
-    // The TV's own volume when it answers (UPnP), else whatever the stick reports (nothing, on this one).
-    val volume = tvAudio?.let { Volume(it.level, 100, it.muted) } ?: state.volume
+    // The TV's own volume when it is set up, else whatever the stick reports (nothing, on this one).
+    val volume = shownVolume(vm)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The screen fits without scrolling: the pad pages take the space the rest leaves. Only a
@@ -215,12 +214,19 @@ fun RemoteScreen(tv: PairedTv, vm: RemoteViewModel, onAddApp: () -> Unit) {
                             )
                             ClusterKey("BACK", "Back", "back", vm, Key.BACK)
                         }
-                        RemoteButton(
-                            "Play or pause", Key.PLAY_PAUSE, vm, Modifier.fillMaxWidth().height(56.dp),
-                            look = Look.Primary, shape = if (term.crt) null else RoundedCornerShape(28.dp),
-                        ) { color ->
-                            if (term.crt) Text("PLAY / PAUSE", color = color, fontSize = 17.sp, style = glowStyle(color))
-                            else Glyph("play", color, Modifier.size(26.dp))
+                        // Home Hub: the key to the TV page on the left (one column), Play/Pause beside it (two).
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            RemoteButton(
+                                "Switch to the TV page", null, vm, Modifier.weight(1f).height(56.dp),
+                                shape = if (term.crt) null else RoundedCornerShape(28.dp), onClick = onSwitchToTv,
+                            ) { color -> Text("TV", color = color, fontSize = if (term.crt) 13.sp else 15.sp, fontWeight = if (term.crt) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1) }
+                            RemoteButton(
+                                "Play or pause", Key.PLAY_PAUSE, vm, Modifier.weight(2f).height(56.dp),
+                                look = Look.Primary, shape = if (term.crt) null else RoundedCornerShape(28.dp),
+                            ) { color ->
+                                if (term.crt) Text("PLAY/PAUSE", color = color, fontSize = 15.sp, maxLines = 1, softWrap = false, style = glowStyle(color))
+                                else Glyph("play", color, Modifier.size(26.dp))
+                            }
                         }
                     }
                     Rocker("CH", "Channel up", Key.CHANNEL_UP, "Channel down", Key.CHANNEL_DOWN, vm)
@@ -244,7 +250,7 @@ fun RemoteScreen(tv: PairedTv, vm: RemoteViewModel, onAddApp: () -> Unit) {
 // ------------------------------------------------------------------ status
 
 /** A status chip; with [glyph] (Home Hub) the glass style shows only that icon, [text] is what screen readers say. */
-private data class Chip(val text: String, val color: Color, val dot: Boolean = true, val glyph: String? = null)
+internal data class Chip(val text: String, val color: Color, val dot: Boolean = true, val glyph: String? = null)
 
 private fun statusChips(link: Link, state: TvState, voice: VoiceUi, p: Palette): List<Chip> = buildList {
     when (voice) {
@@ -266,7 +272,7 @@ private fun statusChips(link: Link, state: TvState, voice: VoiceUi, p: Palette):
 }
 
 
-private fun statusLine(chips: List<Chip>, separator: Color): AnnotatedString = buildAnnotatedString {
+internal fun statusLine(chips: List<Chip>, separator: Color): AnnotatedString = buildAnnotatedString {
     chips.forEachIndexed { i, chip ->
         if (i > 0) withStyle(SpanStyle(color = separator)) { append("  ·  ") }
         withStyle(SpanStyle(color = chip.color)) { append(chip.text.uppercase()) }
@@ -320,7 +326,7 @@ private fun GlassHeader(
 }
 
 @Composable
-private fun StatusChip(chip: Chip, modifier: Modifier = Modifier) {
+internal fun StatusChip(chip: Chip, modifier: Modifier = Modifier) {
     if (chip.glyph != null) {
         // Home Hub: the connection as an icon in a small round badge; the words stay for screen readers.
         Box(

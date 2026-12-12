@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mikachu1302.homehub.core.AmpKeys
 import io.github.mikachu1302.homehub.core.ACTION_IR_KEYS
+import io.github.mikachu1302.homehub.core.ACTION_TV_KEYS
 import io.github.mikachu1302.homehub.core.Action
 import io.github.mikachu1302.homehub.core.Step
 import io.github.mikachu1302.homehub.core.StepKind
@@ -68,7 +69,6 @@ import io.github.mikachu1302.homehub.core.BlockKind
 import io.github.mikachu1302.homehub.core.CustomPage
 import io.github.mikachu1302.homehub.core.HdmiKeys
 import io.github.mikachu1302.homehub.core.IrKey
-import io.github.mikachu1302.homehub.core.TvIrKeys
 
 /**
  * A page the user built from blocks (docs/DESIGN.md, "Custom pages"). With more than one section, everything under
@@ -93,11 +93,13 @@ fun CustomPageScreen(vm: HomeViewModel) {
         onDispose { vm.pageEditing = false }
     }
     if (page.blocks.any { it.kind == BlockKind.SWITCH }) PollDevices(vm, withConfig = false)
-    val hasIr = page.blocks.any { it.kind != BlockKind.SWITCH && it.kind != BlockKind.ACTION && !it.kind.androidTv }
+    val hasIr = page.blocks.any { it.kind != BlockKind.SWITCH && it.kind != BlockKind.ACTION && !it.kind.androidTv && !it.kind.tv }
+    val hasTv = page.blocks.any { it.kind.tv }
     val hasAtv = page.blocks.any { it.kind.androidTv }
     // Actions need the bridge or the stick only for their steps of that kind.
     val actionSteps = page.blocks.mapNotNull { it.action }.flatMap { it.steps }.map { it.kind }.toSet()
     val needsBridge = hasIr || StepKind.IR in actionSteps
+    val tvSteps = actionSteps.any { it == StepKind.TV_WAKE || it == StepKind.TV_OFF || it == StepKind.TV_INPUT || it == StepKind.TV_KEY }
     val needsStick = hasAtv || StepKind.STICK_ON in actionSteps || StepKind.STICK_OFF in actionSteps
     val ready = vm.irBridge.isNotBlank()
     // The Android TV page's view model (tv-remote's): connected while this page shows Android TV blocks or actions.
@@ -105,6 +107,13 @@ fun CustomPageScreen(vm: HomeViewModel) {
     if (needsStick && !editing) ConnectWhileVisible(tvVm)
     val tvPaired = tvVm.paired.collectAsStateWithLifecycle().value
     val link = tvVm.link.collectAsStateWithLifecycle().value
+    // The TV page's view model: connected while this page shows the TV's blocks.
+    val hisense = viewModel<TvViewModel>()
+    // Also for the Android TV volume block: its keys go to the TV's own remote once that is paired.
+    if ((hasTv || tvSteps || page.blocks.any { it.kind == BlockKind.ATV_VOLUME }) && !editing) ConnectTvWhileVisible(hisense)
+    val hisensePaired = hisense.pairedFlow.collectAsStateWithLifecycle().value && hisense.certificate.collectAsStateWithLifecycle().value != null
+    val hisenseLink = hisense.link.collectAsStateWithLifecycle().value
+    val hisenseState = hisense.state.collectAsStateWithLifecycle().value
     val p = LocalTerm.current.palette
     // An action's progress or result first; then IR blocks: the last key's fate; only Android TV blocks: the stick.
     val run = vm.actionRun?.takeIf { it.pageId == page.id }
@@ -119,14 +128,22 @@ fun CustomPageScreen(vm: HomeViewModel) {
             Link.PinChanged -> "Certificate changed, pair again on the Android TV page" to p.warn
             Link.Idle -> "Not connected" to p.dim
         }
+        hasTv -> tvStatus(hisenseLink, hisenseState)
         else -> null to null
     }
     val blocks = @Composable { list: List<Block>, swipeable: Boolean ->
-        list.forEach { BlockView(it, vm, ready, tvVm, swipeable) }
+        list.forEach { BlockView(it, vm, ready, tvVm, hisense, swipeable) }
     }
     val notices = @Composable {
         if (needsBridge && !ready) Notice("Set up the IR Bridge in Settings first.")
         if (needsStick && tvPaired == null) Notice("Pair the Android TV stick on its page first.")
+        if (hasTv && !hisensePaired) Notice("Set up the TV on its page first.")
+        // The header shows one status; the TV's connection problems go here when it shows another.
+        if (hasTv && hisensePaired && (hasIr || hasAtv)) when (hisenseLink) {
+            TvLink.Retrying -> Notice("Can't reach the TV, retrying.")
+            TvLink.PairAgain, TvLink.CertificateChanged -> Notice("The TV needs pairing again: open the TV page.")
+            else -> Unit
+        }
         // With IR blocks the header shows the IR status, so the stick's connection problems go here.
         if (hasAtv && hasIr && tvPaired != null) when (link) {
             Link.Retrying -> Notice("Can't reach the stick, retrying.")
@@ -178,9 +195,12 @@ fun CustomPageScreen(vm: HomeViewModel) {
     }
 }
 
-/** tv-remote's pager dots: one per section, the current one a longer bar. Tapping a dot goes to that section. */
+/**
+ * tv-remote's pager dots: one per section, the current one a longer bar. Tapping a dot goes to that section.
+ * [flagColours]: a flag palette colours the other dots (custom pages); the TV page keeps them plain, like the Android TV page.
+ */
 @Composable
-private fun PagerDots(state: PagerState, modifier: Modifier = Modifier) {
+internal fun PagerDots(state: PagerState, modifier: Modifier = Modifier, names: List<String>? = null, flagColours: Boolean = true) {
     val term = LocalTerm.current
     val p = term.palette
     val scope = rememberCoroutineScope()
@@ -194,14 +214,14 @@ private fun PagerDots(state: PagerState, modifier: Modifier = Modifier) {
                     .semantics {
                         role = Role.Tab
                         this.selected = selected
-                        contentDescription = "Section ${index + 1} of ${state.pageCount}"
+                        contentDescription = (names?.getOrNull(index)?.let { "$it, page" } ?: "Section") + " ${index + 1} of ${state.pageCount}"
                     }
                     .clickable { scope.launch { state.animateScrollToPage(index) } },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     Modifier.size(width = width, height = 8.dp)
-                        .background(if (selected) p.primary else if (p.stripes != null) p.accent(index) else p.border, if (term.crt) RoundedCornerShape(0.dp) else CircleShape),
+                        .background(if (selected) p.primary else if (flagColours && p.stripes != null) p.accent(index) else p.border, if (term.crt) RoundedCornerShape(0.dp) else CircleShape),
                 )
             }
         }
@@ -211,7 +231,7 @@ private fun PagerDots(state: PagerState, modifier: Modifier = Modifier) {
 // ------------------------------------------------------------------ blocks
 
 @Composable
-private fun BlockView(block: Block, vm: HomeViewModel, ready: Boolean, tvVm: RemoteViewModel, swipeable: Boolean) {
+private fun BlockView(block: Block, vm: HomeViewModel, ready: Boolean, tvVm: RemoteViewModel, hisense: TvViewModel, swipeable: Boolean) {
     val term = LocalTerm.current
     val gap = if (term.crt) 6.dp else 8.dp
     val press: (IrKey, Boolean) -> Unit = vm::press
@@ -222,7 +242,7 @@ private fun BlockView(block: Block, vm: HomeViewModel, ready: Boolean, tvVm: Rem
         return
     }
     block.action?.let {
-        ActionKey(it, vm, tvVm)
+        ActionKey(it, vm, tvVm, hisense)
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -230,6 +250,10 @@ private fun BlockView(block: Block, vm: HomeViewModel, ready: Boolean, tvVm: Rem
         Text(if (term.crt) label.uppercase() else label, color = term.palette.dim, fontSize = 12.sp)
         if (block.kind.androidTv) {
             AndroidTvBlock(block.kind, tvVm, swipeable, onAddApp = { vm.openSettings("AppShortcuts", Section.PAGE) })
+            return@Column
+        }
+        if (block.kind.tv) {
+            TvBlock(block.kind, hisense, wake = tvVm::wakeTv)
             return@Column
         }
         when (block.kind) {
@@ -243,31 +267,6 @@ private fun BlockView(block: Block, vm: HomeViewModel, ready: Boolean, tvVm: Rem
                 IrKeyButton(AmpKeys.inputPrevious, "‹ INPUT", null, ready, press, Modifier.weight(1.3f).height(60.dp), glassText = "‹ Input")
                 IrKeyButton(AmpKeys.inputNext, "INPUT ›", null, ready, press, Modifier.weight(1.3f).height(60.dp), glassText = "Input ›")
             }
-            BlockKind.TV_IR_PAD -> {
-                Box(Modifier.fillMaxWidth().height(250.dp), contentAlignment = Alignment.Center) {
-                    DPad(ready) { key, repeated ->
-                        press(
-                            when (key) {
-                                PadKey.Up -> TvIrKeys.up
-                                PadKey.Down -> TvIrKeys.down
-                                PadKey.Left -> TvIrKeys.left
-                                PadKey.Right -> TvIrKeys.right
-                                PadKey.Ok -> TvIrKeys.ok
-                            },
-                            repeated,
-                        )
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    ClusterKey(TvIrKeys.back, "BACK", "back", ready, press)
-                }
-            }
-            BlockKind.TV_IR_KEYS -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                ClusterKey(TvIrKeys.power, "PWR", "power", ready, press)
-                ClusterKey(TvIrKeys.source, "SOURCE", null, ready, press, glassText = "Source")
-                ClusterKey(TvIrKeys.mute, "MUTE", "speaker-off", ready, press)
-            }
-            BlockKind.TV_IR_VOLUME -> VolumeRow(TvIrKeys.volumeDown, TvIrKeys.volumeUp, ready, press, Modifier.fillMaxWidth())
             BlockKind.HDMI -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 HdmiKeys.inputs.forEachIndexed { i, key ->
                     IrKeyButton(
@@ -284,7 +283,7 @@ private fun BlockView(block: Block, vm: HomeViewModel, ready: Boolean, tvVm: Rem
 
 /** An action: one wide key with its name, the steps in small print under it. Runs on release (a swipe runs nothing). */
 @Composable
-private fun ActionKey(action: Action, vm: HomeViewModel, tvVm: RemoteViewModel) {
+private fun ActionKey(action: Action, vm: HomeViewModel, tvVm: RemoteViewModel, hisense: TvViewModel) {
     val term = LocalTerm.current
     val running = vm.actionRun?.let { it.actionId == action.id && !it.done } == true
     val steps = action.steps.joinToString(" · ") { s -> stepTitle(s) { key -> vm.outputs.firstOrNull { it.key == key }?.name } }
@@ -294,7 +293,7 @@ private fun ActionKey(action: Action, vm: HomeViewModel, tvVm: RemoteViewModel) 
             Modifier.fillMaxWidth().height(64.dp),
             enabled = action.steps.isNotEmpty() && !running,
             look = Look.Primary,
-            onClick = { vm.runAction(action, tvVm) },
+            onClick = { vm.runAction(action, tvVm, hisense) },
         ) { color ->
             val name = if (running) "${action.name} …" else action.name
             Text(
@@ -469,7 +468,7 @@ private fun AddBlockDialog(section: PageSection, vm: HomeViewModel, onAdd: (Bloc
 }
 
 /** What the step picker shows: the list of step kinds, or the second choice for a switch or a wait. */
-private enum class StepPick { None, Kind, SwitchOn, SwitchOff, Wait }
+private enum class StepPick { None, Kind, SwitchOn, SwitchOff, Wait, TvInput }
 
 /**
  * An action's name and steps. Steps run top to bottom; "↑" moves one up, "✕" removes it. Changes are saved at once,
@@ -495,6 +494,7 @@ private fun ActionEditor(action: Action, vm: HomeViewModel, onChange: (Action) -
                     StepPick.Kind -> "Add a step"
                     StepPick.SwitchOn, StepPick.SwitchOff -> "Which switch?"
                     StepPick.Wait -> "How long?"
+                    StepPick.TvInput -> "Which input?"
                 },
             )
         },
@@ -530,14 +530,16 @@ private fun ActionEditor(action: Action, vm: HomeViewModel, onChange: (Action) -
                             }
                         }
                         TButton(onClick = { pick = StepPick.Kind }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("+ Step") }
-                        Text("Power over IR toggles: run it when the devices are off.", color = p.dim, fontSize = 12.sp)
+                        Text("Amp power toggles: run it when the amp is off. TV on and off check the TV first.", color = p.dim, fontSize = 12.sp)
                     }
                     StepPick.Kind -> PickList(
                         listOf<Pair<String, () -> Unit>>(
                             "Android TV on" to { add(Step(StepKind.STICK_ON)) },
                             "Android TV off" to { add(Step(StepKind.STICK_OFF)) },
-                            "TV on (Wake-on-LAN)" to { add(Step(StepKind.TV_WAKE)) },
-                        ) + ACTION_IR_KEYS.map { (key, title) -> title to { add(Step(StepKind.IR, key = key.bridgeName)) } } + listOf(
+                            "TV on" to { add(Step(StepKind.TV_WAKE)) },
+                            "TV off" to { add(Step(StepKind.TV_OFF)) },
+                            "TV input…" to { pick = StepPick.TvInput },
+                        ) + ACTION_TV_KEYS.map { (key, title) -> title to { add(Step(StepKind.TV_KEY, key = key.code)) } } + ACTION_IR_KEYS.map { (key, title) -> title to { add(Step(StepKind.IR, key = key.bridgeName)) } } + listOf(
                             "Switch on…" to { pick = StepPick.SwitchOn },
                             "Switch off…" to { pick = StepPick.SwitchOff },
                             "Wait…" to { pick = StepPick.Wait },
@@ -547,6 +549,12 @@ private fun ActionEditor(action: Action, vm: HomeViewModel, onChange: (Action) -
                         val kind = if (pick == StepPick.SwitchOn) StepKind.SWITCH_ON else StepKind.SWITCH_OFF
                         if (vm.outputs.isEmpty()) Text("No switches yet.", color = p.dim)
                         PickList(vm.outputs.map { o -> (o.name + if (o.room.isNotEmpty()) " · ${o.room}" else "") to { add(Step(kind, output = o.key)) } })
+                    }
+                    StepPick.TvInput -> {
+                        // The inputs under the names set on the TV, as it last listed them.
+                        val sources by viewModel<TvViewModel>().sources.collectAsStateWithLifecycle()
+                        if (sources.isEmpty()) Text("Open the TV page once with the TV on: it then lists its inputs.", color = p.dim)
+                        PickList(sources.map { s -> s.label to { add(Step(StepKind.TV_INPUT, key = s.id, name = s.label)) } })
                     }
                     StepPick.Wait -> PickList(listOf(1, 2, 3, 5, 10, 15, 20, 30).map { s -> "$s s" to { add(Step(StepKind.WAIT, seconds = s)) } })
                 }

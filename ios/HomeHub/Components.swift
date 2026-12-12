@@ -693,12 +693,13 @@ struct SwipePager<Page: View>: View {
     }
 }
 
-/// tv-remote's pager dots: one per page, the current one a longer bar. Tapping a dot goes to that page. On a flag
-/// palette the other dots take the flag's colours.
+/// tv-remote's pager dots: one per page, the current one a longer bar. Tapping a dot goes to that page. With
+/// `flagColours`, a flag palette colours the other dots; the TV page keeps them plain.
 struct PagerDots: View {
     @Environment(\.term) private var term
     let count: Int
     @Binding var page: Int
+    var flagColours = true
     /// What VoiceOver calls page `i` ("Numbers", "Section 2").
     let label: (Int) -> String
 
@@ -710,7 +711,7 @@ struct PagerDots: View {
                     withAnimation(.easeOut(duration: 0.22)) { page = i }
                 } label: {
                     (term.crt ? AnyShape(Rectangle()) : AnyShape(Capsule()))
-                        .fill(selected ? term.primary : term.palette.stripes != nil ? term.accent(i) : term.border)
+                        .fill(selected ? term.primary : flagColours && term.palette.stripes != nil ? term.accent(i) : term.border)
                         .frame(width: selected ? 22 : 8, height: 8)
                         .frame(width: 36, height: 24)
                         .contentShape(Rectangle())
@@ -782,6 +783,41 @@ private struct DialFace: View {
             Circle().strokeBorder(AngularGradient(colors: colours.map { Color(hex: $0) }, center: .center), lineWidth: 4).padding(2)
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The last row of a remote's bottom cluster: a one-column key on the left (the switch to the other TV page), a
+/// two-column key on the right, 6 pt apart, the same height.
+struct OneTwoRow<Left: View, Right: View>: View {
+    var height: CGFloat = 56
+    @ViewBuilder let left: (_ width: CGFloat) -> Left
+    @ViewBuilder let right: (_ width: CGFloat) -> Right
+
+    var body: some View {
+        GeometryReader { proxy in
+            let one = max(0, (proxy.size.width - 6) / 3)
+            HStack(spacing: 6) {
+                left(one)
+                right(max(0, proxy.size.width - 6 - one))
+            }
+        }
+        .frame(height: height)
+    }
+}
+
+/// The key that switches straight between the Android TV page and the TV page: acts on release, plain look.
+struct PageSwitchKey: View {
+    @Environment(\.term) private var term
+    let text: String
+    let description: String
+    let identifier: String
+    let width: CGFloat
+    let onClick: () -> Void
+
+    var body: some View {
+        KeyButton(description: description, width: width, height: 56, shape: term.crt ? nil : KeyShape(radius: 28), identifier: identifier, onClick: onClick) { color in
+            Text(text).font(term.font(term.crt ? 13 : 15, bold: !term.crt)).foregroundColor(color).lineLimit(1)
+        }
     }
 }
 

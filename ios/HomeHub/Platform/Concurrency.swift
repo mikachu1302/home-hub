@@ -33,3 +33,26 @@ final class SerialQueue: @unchecked Sendable {
         return task
     }
 }
+
+/// Fires once; `wait()` returns when it has (or at once if it already did).
+final class OneShot: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fired = false
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    func wait() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            lock.lock()
+            if fired { lock.unlock(); c.resume() } else { continuation = c; lock.unlock() }
+        }
+    }
+
+    func fire() {
+        lock.lock()
+        fired = true
+        let c = continuation
+        continuation = nil
+        lock.unlock()
+        c?.resume()
+    }
+}

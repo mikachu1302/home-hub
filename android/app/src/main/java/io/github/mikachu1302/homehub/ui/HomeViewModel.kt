@@ -19,6 +19,7 @@ import io.github.mikachu1302.homehub.core.newPageId
 import io.github.mikachu1302.homehub.core.newActionId
 import io.github.mikachu1302.homehub.core.Action
 import io.github.mikachu1302.homehub.core.ActionTargets
+import io.github.mikachu1302.homehub.core.TvTargets
 import io.github.mikachu1302.homehub.core.StepKind
 import io.github.mikachu1302.homehub.core.irKeyOf
 import io.github.mikachu1302.homehub.core.Step
@@ -545,7 +546,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
      * Runs [action]'s steps in order ([runSteps]); the header says which failed. Runs on when the page is left; one
      * action at a time.
      */
-    fun runAction(action: Action, tv: ActionTargets) {
+    fun runAction(action: Action, tv: ActionTargets, hisense: TvTargets) {
         if (actionJob?.isActive == true) {
             message = "An action is still running"
             return
@@ -555,7 +556,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         actionJob = viewModelScope.launch {
             val result = runSteps(
                 action, names,
-                run = { step -> runStep(step, tv) },
+                run = { step -> runStep(step, tv, hisense) },
                 pause = { delay(it) },
                 progress = { actionRun = ActionRun(page, action.id, it, done = false) },
             )
@@ -564,7 +565,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** One step of an action; null when it worked, else why not. */
-    private suspend fun runStep(step: Step, tv: ActionTargets): String? = try {
+    private suspend fun runStep(step: Step, tv: ActionTargets, hisense: TvTargets): String? = try {
         when (step.kind) {
             StepKind.IR -> if (irBridge.isBlank()) "IR Bridge not set up" else {
                 bridge.press(irBridge, bridgeLogin, irKeyOf(step))
@@ -581,7 +582,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             StepKind.STICK_ON, StepKind.STICK_OFF -> tv.stickPower(step.kind == StepKind.STICK_ON)
-            StepKind.TV_WAKE -> if (tv.wakeTv()) null else "no TV MAC address (Settings > TV)"
+            // On over the TV's own protocol when it answers; a TV in deep standby (or not paired) gets Wake-on-LAN.
+            StepKind.TV_WAKE -> if (hisense.tvPower(true) == null || tv.wakeTv()) null else "TV not reachable, and no MAC address for Wake-on-LAN (Settings > TV)"
+            StepKind.TV_OFF -> hisense.tvPower(false)
+            StepKind.TV_INPUT -> hisense.tvInput(step.key)
+            StepKind.TV_KEY -> hisense.tvKey(step.key)
         }
     } catch (e: CancellationException) {
         throw e

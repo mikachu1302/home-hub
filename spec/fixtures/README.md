@@ -7,7 +7,7 @@ core tests (`ios/Tests`) read these same files, so both apps are proven to agree
 Shelly Plus 1PM / Plus 2PM (Gen2) and Plug S MG3 (Gen3) devices.
 
 Format: one JSON object per file, most of them `{"description": "...", "cases": [...]}` (`digest-auth.json`,
-`ir-keys.json` and `setting-keys.json` have their own shape, explained in their `description`). Each case has a
+`ir-keys.json`, `setting-keys.json` and `vidaa.json` have their own shape, explained in their `description`). Each case has a
 `name`, an `input` and an `expected` result. An `input` that is a JSON string is the raw response text as received (used for non-JSON or
 broken answers); any other `input` is a JSON document, passed to the parser as its text.
 
@@ -27,4 +27,5 @@ broken answers); any other `input` is a JSON document, passed to the parser as i
 | `ir-keys.json` | the IR Bridge's keys: labels, bridge names (must match the firmware), the action editor's keys, press paths |
 | `digest-auth.json` | `WWW-Authenticate` headers → the challenge; request values → the digest `response` |
 | `setting-keys.json` | every stored setting key and its class (household, preference, state), for both apps' tripwire tests |
+| `vidaa.json` | the Hisense TV's remote protocol: MAC spelling, protocol version → login scheme, the MQTT login, MQTT packets (bytes), the TV's messages → state, PIN answer, tokens, PEM import (its own shape, see its `description`) |
 | `lan-address.json` | IP address literal → whether the LAN-only client may talk to it |

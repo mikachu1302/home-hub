@@ -74,14 +74,12 @@ fun AndroidTvBlock(kind: BlockKind, vm: RemoteViewModel, swipeable: Boolean, onA
     }
 }
 
-/** − VOL n + and mute in one row: tv-remote's volume keys (the TV's own volume over UPnP when it is set up). */
+/** − VOL n + and mute in one row: tv-remote's volume keys (the TV's own volume when it is set up, [shownVolume]). */
 @Composable
 private fun VolumeBlock(vm: RemoteViewModel) {
     val term = LocalTerm.current
     val p = term.palette
-    val state by vm.tvState.collectAsStateWithLifecycle()
-    val tvAudio by vm.audio.collectAsStateWithLifecycle()
-    val volume = tvAudio?.let { Volume(it.level, 100, it.muted) } ?: state.volume
+    val volume = shownVolume(vm)
     val shape = if (term.crt) null else CircleShape
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         RemoteButton("Volume down", Key.VOLUME_DOWN, vm, Modifier.weight(1f).height(60.dp), repeat = true, look = Look.Primary, shape = shape) {
@@ -104,4 +102,22 @@ private fun VolumeBlock(vm: RemoteViewModel) {
             active = volume?.muted == true, activeColor = p.action, shape = shape,
         ) { if (term.crt) Text("MUTE", color = it, fontSize = 13.sp) else Glyph(if (volume?.muted == true) "speaker-off" else "speaker", it, Modifier.size(24.dp)) }
     }
+}
+
+/**
+ * The volume the Android TV page shows (Home Hub): the Hisense TV's own remote reports it once this phone is paired
+ * with the TV; else the TV over UPnP when it answers; else whatever the stick reports.
+ */
+@Composable
+internal fun shownVolume(vm: RemoteViewModel): Volume? {
+    val state by vm.tvState.collectAsStateWithLifecycle()
+    val tvAudio by vm.audio.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val remote = androidx.lifecycle.viewmodel.compose.viewModel<io.github.mikachu1302.homehub.ui.TvViewModel>()
+    val remotePaired by remote.pairedFlow.collectAsStateWithLifecycle()
+    val remoteState by remote.state.collectAsStateWithLifecycle()
+    if (settings.tvVolume && remotePaired && remote.paired) {
+        return remoteState.volume?.let { Volume(it, 100, remoteState.muted == true) }
+    }
+    return tvAudio?.let { Volume(it.level, 100, it.muted) } ?: state.volume
 }

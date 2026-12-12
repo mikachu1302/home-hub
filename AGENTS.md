@@ -14,13 +14,17 @@ and which settings are shared, `docs/DESIGN.md` the look (taken over from `tv-re
   into the app, an environment variable or a shell session, never into a file. Secrets live in git-ignored files
   (`esphome/secrets.yaml`, `android/local.properties`).
 - **No ads, no tracking, no analytics, no crash reporters, no cloud.** The app talks only to devices on the LAN.
+  (One thing of a vendor's is used but never shipped: the Hisense TV only accepts its remote protocol from a client
+  with Hisense's own certificate. **That certificate and key never enter the repo, a build or a log**; the user imports
+  them from a file and they are stored like a credential. docs/PROTOCOLS.md.)
   `INTERNET` and cleartext traffic are allowed in the manifest only because Android requires them for LAN sockets
   and the devices speak plain HTTP. Therefore **all network code goes through one LAN-only HTTP client** that
   resolves the host first and refuses any address outside private ranges (10/8, 172.16/12, 192.168/16,
   link-local, loopback). Check the resolved address, not the host name.
   Never add a second HTTP path that bypasses it. The TV code ported from `tv-remote` (`tv/`) opens its own sockets
   (TLS to the stick, UPnP/DIAL HTTP, Wake-on-LAN); each resolves its host with `LanHttp.resolveLan` first, the same
-  check (docs/PROTOCOLS.md). Keep it that way for any new TV socket.
+  check (docs/PROTOCOLS.md). Keep it that way for any new TV socket. The Hisense TV's own protocol (`net/VidaaClient`:
+  MQTT over TLS) does the same.
 - **Discovery runs only on a user action** ("Find devices", "Find TVs", "Add a TV"). Talking to already-known devices
   when the app opens is fine; scanning the network in the background is not. One exception (decided 2026-11-17): while
   a page with the Android TV remote is open and the paired stick does not answer, the app looks for that one stick by
@@ -68,7 +72,9 @@ kind is one new module and nothing else changes:
 - **Shelly** – HTTP JSON-RPC, mDNS discovery (`docs/PROTOCOLS.md`).
 - **IR bridge** – HTTP (digest login) to the ESPHome web server on the ATOM Lite: one named button per IR code.
 - Devices are stored with their last known address: mDNS and discovery work only at home, not through WireGuard.
-- **TV** – ported from `tv-remote` (Android TV Remote protocol v2, UPnP volume, Wake-on-LAN); the Hisense TV also over IR.
+- **TV** – ported from `tv-remote` (Android TV Remote protocol v2, UPnP volume, Wake-on-LAN).
+- **Hisense TV** – its own remote protocol (VIDAA: MQTT over TLS with an imported client certificate, paired with a PIN):
+  keys, power, inputs, volume, state pushed by the TV. The TV page; no IR there since 2026-12-12.
 
 Keep a hard line between two layers, because the iOS app reimplements the first one in Swift:
 
@@ -80,14 +86,15 @@ Android layout, under `android/app/src/main/java/io/github/mikachu1302/homehub/`
 
 - `core/` – pure, JVM-tested against `spec/fixtures`: `Shelly.kt` (parsing, request bodies), `Model.kt` (saved devices,
   output settings, icons, rooms, ordering, formatting, merge, storage JSON), `Share.kt` (setup link, import rules),
-  `Lan.kt` (`isLanAddress`), `IrBridge.kt` (amp keys, bridge login), `Digest.kt` (HTTP digest login), `Pages.kt` (custom pages, blocks, menu ids), `Actions.kt` (action steps)
-- `net/` – `LanHttp` (the one HTTP client), `ShellyClient`, `IrBridgeClient` (digest login, key presses), `Discovery` (/24 probe, user action only)
+  `Lan.kt` (`isLanAddress`), `IrBridge.kt` (amp keys, bridge login), `Vidaa.kt` (the Hisense TV's protocol: login, topics, keys, state, tokens, PEM import), `Mqtt.kt` (its MQTT packets), `Digest.kt` (HTTP digest login), `Pages.kt` (custom pages, blocks, menu ids), `Actions.kt` (action steps)
+- `net/` – `LanHttp` (the one HTTP client), `ShellyClient`, `IrBridgeClient` (digest login, key presses), `VidaaClient` (the Hisense TV: TLS with the imported certificate, the MQTT session), `Discovery` (/24 probe, user action only)
 - `data/Store.kt` – `SettingKeys` (every key, classified household/preference/state) and `Store` (SharedPreferences; backup disabled);
   `data/SecretStore.kt` – credentials, encrypted with a Keystore key
 - `ui/` – `HomeViewModel`, `Theme` (tv-remote's styles and palettes, `LocalTerm`, sizes; docs/DESIGN.md), `Glyphs`
   (tv-remote's drawn key icons), `Controls` (`RemoteButton`), `LauncherIcon` (launcher icon per palette), `Icons` (drawn output icons), `Reorderable` (drag list),
   `MenuScreen`, `SwitchesScreen` (+ output sheet, edit mode, list or grid), `SettingsScreen` (overview + pages: Devices, IR Bridge, Remote, TV, Android TV, Look, Share), `ShareUi` (QR and import dialogs),
-  `IrScreens` (the Amplifier, TV (over IR) and HDMI Switch pages with tv-remote's D-pad and rocker), `PageHeader` (the one
+  `IrScreens` (the Amplifier and HDMI Switch pages with tv-remote's D-pad and rocker), `TvViewModel` and `TvScreen` (the
+  TV page: the Hisense TV's remote, pairing, its custom-page blocks; `Section.TV_IR` keeps its stored name), `PageHeader` (the one
   header of every page), `PageScreen` (custom pages: blocks and their editor)
 - `tv/` – `tv-remote`, ported 2026-11-17 and kept close to the original so changes there can be carried over:
   `Proto`, `Pairing`, `Remote`, `Voice` (protocol, no UI), `Tls` (Keystore identity, pinned TLS), `Discovery`, `TvAudio`
@@ -99,14 +106,15 @@ Android layout, under `android/app/src/main/java/io/github/mikachu1302/homehub/`
 - `MainActivity.kt` – permission gate, system back to the menu, page switch, `homehub://import` links
 
 Tests: `./gradlew test` runs `FixtureTest` and `ShareTest` (the cases in `spec/fixtures`, custom pages and menu order included), `ModelTest`, `PagesTest`, `LanHttpTest`
-(the HTTP client against a fake device on loopback), `IrBridgeClientTest` (a fake ESPHome bridge with digest login)
+(the HTTP client against a fake device on loopback), `IrBridgeClientTest` (a fake ESPHome bridge with digest login), `VidaaTest` (`spec/fixtures/vidaa.json`), `VidaaSessionTest` (the MQTT session against a fake TV on loopback),
 `ProtocolTest`, `StateTest`, `TvAudioTest` (tv-remote's, in `tv/`), `TvLanTest` (the TV sockets refuse non-LAN addresses), `PaletteTest` (contrast and fixed ids of every palette) and `LauncherResourcesTest` (an icon per palette, generated by
 `python3 tools/gen_launcher_icons.py`: re-run it after changing a palette).
 
 iOS layout, under `ios/` (details and the rules for changing both apps: "Android and iOS" below):
 
 - `Package.swift`, `Sources/HomeHubCore/` – the Swift core, file by file as `core/` (`Model`, `Pages`, `Actions`, `Share`,
-  `Shelly`, `IrBridge`, `Lan`, `Digest`), plus `SettingKeys` (the classified keys), `Json` (org.json's forgiving reads),
+  `Shelly`, `IrBridge`, `Vidaa`, `Mqtt`, `Lan`, `Digest`; the app's side of the Hisense TV: `Platform/VidaaClient`,
+  `TvViewModel`, `TvScreen`), plus `SettingKeys` (the classified keys), `Json` (org.json's forgiving reads),
   `Deflate` (the setup link's raw deflate), `MD5`, and `TV/` (tv-remote's Swift protocol core). `GeneratedData.swift`
   (glyphs, output icons, app logos, palettes, app catalogue) comes from the Kotlin sources:
   `python3 tools/port_data_to_swift.py` after changing any of them (`--check` in CI and in the tests).

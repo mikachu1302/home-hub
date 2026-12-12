@@ -12,10 +12,21 @@ struct ConnectionError: Error, LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// A connection as a stream of bytes: TLS in the app (`TLSConnection`), plain loopback TCP in the tests.
+protocol ByteLink: AnyObject {
+    /// Queues `bytes` for sending; they go out in the order of the calls.
+    func send(_ bytes: [UInt8])
+    /// Sends `bytes` as the last thing, then closes.
+    func sendThenClose(_ bytes: [UInt8])
+    /// Waits for the next piece of data; throws when the other side closes the connection.
+    func receive() async throws -> [UInt8]
+    func close()
+}
+
 /// A TLS connection with our client certificate. The TV's certificate is self-signed, so there is no CA to
 /// check; instead, once paired, we pin its fingerprint: `pin` nil accepts any certificate (pairing, which
 /// records it), otherwise only that exact certificate is accepted.
-final class TLSConnection {
+final class TLSConnection: ByteLink {
     private let connection: NWConnection
     private let queue: DispatchQueue
     private let check: PinCheck
@@ -23,8 +34,9 @@ final class TLSConnection {
     /// DER of the TV's certificate, once the handshake got that far.
     var serverCertificate: Data? { check.certificate }
 
-    init(host: String, port: UInt16, pin: String?) throws {
-        let identity = try Identity.identity()
+    /// `identity` nil: the phone's own certificate for the Android TV stick; the Hisense TV gets the imported one.
+    init(host: String, port: UInt16, pin: String?, identity: SecIdentity? = nil) throws {
+        let identity = try identity ?? Identity.identity()
         let queue = DispatchQueue(label: "tvremote.tls")
         let check = PinCheck(pin: pin)
         let tls = NWProtocolTLS.Options()
@@ -91,6 +103,10 @@ final class TLSConnection {
         connection.send(content: Data(bytes), completion: .contentProcessed { [weak self] error in
             if error != nil { self?.connection.cancel() }
         })
+    }
+
+    func sendThenClose(_ bytes: [UInt8]) {
+        connection.send(content: Data(bytes), completion: .contentProcessed { [weak self] _ in self?.connection.cancel() })
     }
 
     /// Waits for the next piece of data; throws when the TV closes the connection.

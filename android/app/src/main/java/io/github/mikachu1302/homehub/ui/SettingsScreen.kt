@@ -99,7 +99,9 @@ fun SettingsScreen(vm: HomeViewModel) {
             return
         }
         SettingsPage.Tv -> {
-            TvSettingsPage(tvVm, onBack = ::goBack)
+            // "Pair" starts the pairing and shows it where it runs: on the TV page.
+            val hisense = viewModel<TvViewModel>()
+            TvSettingsPage(tvVm, hisense, onPair = { hisense.startPairing(); vm.open(Section.TV_IR) }, onBack = ::goBack)
             return
         }
         SettingsPage.AndroidTv -> {
@@ -160,6 +162,7 @@ private fun Overview(vm: HomeViewModel, open: (SettingsPage) -> Unit) {
     val remote = tvVm.settings.collectAsStateWithLifecycle().value
     val audioTv = tvVm.audioTv.collectAsStateWithLifecycle().value
     val stick = tvVm.paired.collectAsStateWithLifecycle().value
+    val hisensePaired = viewModel<TvViewModel>().pairedFlow.collectAsStateWithLifecycle().value
     NavRow(
         "Remote",
         listOfNotNull("haptics".takeIf { remote.haptics }, "keep awake".takeIf { remote.keepAwake }, "theater".takeIf { remote.theater })
@@ -167,7 +170,7 @@ private fun Overview(vm: HomeViewModel, open: (SettingsPage) -> Unit) {
     ) { open(SettingsPage.Remote) }
     NavRow(
         "TV",
-        audioTv?.let { tv -> tv.name + " · volume" + if (tv.mac != null) ", Wake-on-LAN" else "" } ?: "Network volume and Wake-on-LAN not set up",
+        audioTv?.let { tv -> tv.name + " · volume" + (if (tv.mac != null) ", Wake-on-LAN" else "") + if (hisensePaired) ", remote" else "" } ?: "Not set up",
     ) { open(SettingsPage.Tv) }
     NavRow("Android TV", stick?.let { "${it.name} · app shortcuts" } ?: "No stick paired yet") { open(SettingsPage.AndroidTv) }
     NavRow("Look", "${vm.appearance.style.label} · ${Palettes.byId(vm.appearance.palette).name}") { open(SettingsPage.Look) }

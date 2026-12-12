@@ -24,7 +24,7 @@ volume, Wake-on-LAN), and lets you build your own pages from blocks. See [docs/P
 | Shelly Plus / Plug (Gen2, Gen3) | plain HTTP JSON-RPC on the LAN, found with mDNS |
 | Onkyo A-9050 (IR only) | HTTP to a small ESP32 IR bridge (M5Stack ATOM Lite running ESPHome, with a Seeed Grove IR Emitter), which sends the infrared codes |
 | Android TV stick (waipu.tv 4K) | Android TV Remote protocol v2 over TLS, paired once (from tv-remote) |
-| Hisense TV | volume over UPnP and power on by Wake-on-LAN (from tv-remote); power, inputs, menu and volume also over the IR bridge |
+| Hisense TV | its own remote protocol (MQTT over TLS, paired once with a PIN; needs Hisense's client certificate, which you import yourself): power, inputs by name, navigation, volume. Power on from deep standby by Wake-on-LAN; volume from the Android TV page over UPnP |
 | UGREEN HDMI switch | the IR bridge |
 
 Details of every protocol: [docs/PROTOCOLS.md](docs/PROTOCOLS.md).

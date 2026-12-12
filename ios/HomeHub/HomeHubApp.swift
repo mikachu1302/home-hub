@@ -7,12 +7,17 @@ struct HomeHubApp: App {
     @StateObject private var vm = HomeModel()
     /// tv-remote's view model (the Android TV page and its blocks), shared with Settings.
     @StateObject private var tvVm = RemoteViewModel()
+    /// The TV page and its blocks: the Hisense TV over its own remote protocol.
+    @StateObject private var hisenseVm = TvViewModel()
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(vm)
                 .environmentObject(tvVm)
+                .environmentObject(hisenseVm)
+                // The Android TV page's volume keys go to the TV's own remote once it is paired.
+                .onAppear { tvVm.tvRemote = hisenseVm }
                 // A shared setup link (docs/SHARING.md) opened from the camera; nothing changes before the user confirms.
                 .onOpenURL { url in
                     if url.scheme == "homehub" { vm.offerImport(url.absoluteString) }
@@ -101,15 +106,25 @@ struct ContentView: View {
         }
     }
 
+    private var tvLinks: TvPageLinks {
+        TvPageLinks(
+            tvChosen: tvVm.audioTv != nil,
+            // Wake-on-LAN to the TV set up in Settings > TV: its MAC address.
+            wake: { tvVm.wakeTv() },
+            message: { vm.message = $0 },
+            openSettings: { vm.openSettings(.tv, from: .tvIr) },
+            openAndroidTv: { vm.open(.tv) }
+        )
+    }
+
     @ViewBuilder private var page: some View {
         switch vm.section {
         case .menu: MenuScreen()
         case .switches: SwitchesScreen()
         case .amp: AmpScreen()
-        case .tv: TvSection(onAddApp: { vm.openSettings(.apps, from: .tv) })
-        case .tvIr: TvIrScreen(onWake: {
-            vm.message = tvVm.wakeTv() ? "Wake signal sent (works when the TV is fully in standby)" : "Set the TV's MAC address in Settings > TV"
-        })
+        case .tv: TvSection(onAddApp: { vm.openSettings(.apps, from: .tv) }, onSwitchToTv: { vm.open(.tvIr) })
+        // The section keeps its stored name from when the page went through the IR Bridge.
+        case .tvIr: TvScreen(title: vm.title(.tvIr), links: tvLinks)
         case .hdmi: HdmiScreen()
         case .page: CustomPageScreen()
         case .settings: SettingsScreen()

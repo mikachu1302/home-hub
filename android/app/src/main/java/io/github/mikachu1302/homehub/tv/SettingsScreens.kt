@@ -66,6 +66,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import io.github.mikachu1302.homehub.ui.TvViewModel
 
 /**
  * tv-remote's settings screen, split over three Home Hub Settings pages (docs/DESIGN.md): Remote (how keys and the screen
@@ -115,11 +122,96 @@ fun RemoteSettingsPage(vm: RemoteViewModel, onBack: () -> Unit) {
     }
 }
 
-/** Settings > TV: the TV's own volume over the network and switching it on (Wake-on-LAN). */
+/**
+ * Settings > TV: which TV it is (its address, volume over UPnP, Wake-on-LAN) and its remote control (the TV page):
+ * the certificate import and the pairing. [onPair] goes to the TV page, where pairing runs.
+ */
 @Composable
-fun TvSettingsPage(vm: RemoteViewModel, onBack: () -> Unit) {
+fun TvSettingsPage(vm: RemoteViewModel, tv: TvViewModel, onPair: () -> Unit, onBack: () -> Unit) {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    TvSettingsFrame("TV", onBack) { TvVolumeSection(settings, vm) }
+    TvSettingsFrame("TV", onBack) {
+        val remotePaired by tv.pairedFlow.collectAsStateWithLifecycle()
+        TvVolumeSection(settings, vm, remotePaired && tv.paired)
+        TvRemoteSection(tv, onPair)
+    }
+}
+
+/** The name the picker showed for [uri], for messages. */
+private fun fileName(context: android.content.Context, uri: android.net.Uri): String = runCatching {
+    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    }
+}.getOrNull() ?: "the file"
+
+/** A picked file as text, or why it cannot be read (a file far larger than a certificate is refused). */
+private fun readSmallText(context: android.content.Context, uri: android.net.Uri): Result<String> = runCatching {
+    val input = context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("the file did not open")
+    input.use {
+        val bytes = it.readNBytesCompat(64 * 1024 + 1)
+        if (bytes.size > 64 * 1024) throw java.io.IOException("larger than 64 KB") else String(bytes)
+    }
+}
+
+private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(4096)
+    while (out.size() < limit) {
+        val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
+}
+
+/** The TV page's two prerequisites: Hisense's client certificate (imported from the user's file) and the pairing. */
+@Composable
+private fun TvRemoteSection(tv: TvViewModel, onPair: () -> Unit) {
+    val context = LocalContext.current
+    val certificate by tv.certificate.collectAsStateWithLifecycle()
+    val paired by tv.pairedFlow.collectAsStateWithLifecycle()
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        // Off the main thread: a cloud folder downloads the file first.
+        scope.launch {
+            error = withContext(Dispatchers.IO) {
+                val texts = uris.map { readSmallText(context, it) }
+                val failed = texts.indexOfFirst { it.isFailure }
+                if (failed >= 0) {
+                    val e = texts[failed].exceptionOrNull()
+                    "Cannot read ${fileName(context, uris[failed])}: ${e?.message ?: e?.javaClass?.simpleName}"
+                } else {
+                    tv.importCertificate(texts.joinToString("\n") { it.getOrThrow() })
+                }
+            }
+        }
+    }
+    Section(
+        "Remote control",
+        "The TV only accepts its remote protocol with Hisense's certificate, which is not part of this app. Import it " +
+            "from a PEM file (certificate and private key). It is stored encrypted on this phone and never shared. " +
+            "Then pair on the TV page.",
+    )
+    SectionCard {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Certificate", fontWeight = FontWeight.Medium)
+                Text(certificate ?: "Not imported", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TTextButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text(if (certificate == null) "Import" else "Replace") }
+            if (certificate != null) TTextButton(onClick = { error = null; tv.removeCertificate() }) { Text("Remove") }
+        }
+        error?.let { Text("⚠ $it", fontSize = 12.sp, color = LocalTerm.current.palette.warn, modifier = Modifier.padding(bottom = 8.dp)) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Pairing", fontWeight = FontWeight.Medium)
+                Text(if (paired) "This phone is paired with the TV" else "Not paired", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TTextButton(onClick = onPair, enabled = certificate != null) { Text(if (paired) "Pair again" else "Pair") }
+            if (paired) TTextButton(onClick = tv::forget) { Text("Forget") }
+        }
+    }
 }
 
 /**
@@ -152,7 +244,7 @@ fun AndroidTvSettingsPage(tv: PairedTv?, vm: RemoteViewModel, onBack: () -> Unit
 
 /** The TV's own volume and wake-up: pick the TV once, then the volume keys control it. */
 @Composable
-private fun TvVolumeSection(settings: RemoteSettings, vm: RemoteViewModel) {
+private fun TvVolumeSection(settings: RemoteSettings, vm: RemoteViewModel, remotePaired: Boolean) {
     val tv by vm.audioTv.collectAsStateWithLifecycle()
     val audio by vm.audio.collectAsStateWithLifecycle()
     var choosing by remember { mutableStateOf(false) }
@@ -183,6 +275,8 @@ private fun TvVolumeSection(settings: RemoteSettings, vm: RemoteViewModel) {
                 Text(current?.name ?: "No TV chosen", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val status = when {
                     current == null -> "Volume: the stick"
+                    // Paired below: the volume keys use the TV's own remote, and UPnP (which makes the TV ask) rests.
+                    remotePaired && settings.tvVolume -> "Volume: the TV's own remote (paired below)"
                     audio != null -> "Connected, volume ${audio?.level}"
                     !waited || !settings.tvVolume -> if (settings.tvVolume) "Checking…" else "Volume keys go to the stick"
                     else -> "Not answering (TV off?)"

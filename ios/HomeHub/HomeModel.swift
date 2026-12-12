@@ -531,7 +531,7 @@ final class HomeModel: ObservableObject {
 
     /// Runs `action`'s steps in order (`runSteps`); the header says which failed. Runs on when the page is left; one
     /// action at a time.
-    func runAction(_ action: Action, tv: ActionTargets) {
+    func runAction(_ action: Action, tv: ActionTargets, hisense: TvTargets) {
         if actionRunning {
             message = "An action is still running"
             return
@@ -543,7 +543,7 @@ final class HomeModel: ObservableObject {
             defer { actionRunning = false }
             let result = await runSteps(action, outputName: names, run: { [weak self] step in
                 guard let self else { return "app closed" }
-                return await self.runStep(step, tv)
+                return await self.runStep(step, tv, hisense)
             }, pause: { ms in
                 try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
             }, progress: { [weak self] text in
@@ -560,7 +560,7 @@ final class HomeModel: ObservableObject {
     }
 
     /// One step of an action; nil when it worked, else why not.
-    private func runStep(_ step: Step, _ tv: ActionTargets) async -> String? {
+    private func runStep(_ step: Step, _ tv: ActionTargets, _ hisense: TvTargets) async -> String? {
         do {
             switch step.kind {
             case .ir:
@@ -580,7 +580,15 @@ final class HomeModel: ObservableObject {
             case .stickOn, .stickOff:
                 return await tv.stickPower(step.kind == .stickOn)
             case .tvWake:
-                return tv.wakeTv() ? nil : "no TV MAC address (Settings > TV)"
+                // On over the TV's own protocol when it answers; a TV in deep standby (or not paired) gets Wake-on-LAN.
+                if await hisense.tvPower(true) == nil || tv.wakeTv() { return nil }
+                return "TV not reachable, and no MAC address for Wake-on-LAN (Settings > TV)"
+            case .tvOff:
+                return await hisense.tvPower(false)
+            case .tvInput:
+                return await hisense.tvInput(step.key)
+            case .tvKey:
+                return await hisense.tvKey(step.key)
             }
         } catch let e as BridgeError {
             return e.message

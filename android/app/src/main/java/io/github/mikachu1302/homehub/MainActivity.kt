@@ -44,7 +44,9 @@ import io.github.mikachu1302.homehub.ui.LauncherIcon
 import io.github.mikachu1302.homehub.ui.AmpScreen
 import io.github.mikachu1302.homehub.ui.CustomPageScreen
 import io.github.mikachu1302.homehub.ui.HdmiScreen
-import io.github.mikachu1302.homehub.ui.TvIrScreen
+import io.github.mikachu1302.homehub.ui.TvPageLinks
+import io.github.mikachu1302.homehub.ui.TvScreen
+import io.github.mikachu1302.homehub.ui.TvViewModel
 import io.github.mikachu1302.homehub.ui.Dimens
 import io.github.mikachu1302.homehub.ui.ControlPage
 import io.github.mikachu1302.homehub.ui.HomeHubTheme
@@ -70,10 +72,14 @@ class MainActivity : ComponentActivity() {
     /** tv-remote's view model (the Android TV page and its blocks): paired TVs, the connection, TV state, voice, its settings. */
     private val tvVm: RemoteViewModel by viewModels()
 
+    /** The TV page and its blocks: the Hisense TV over its own remote protocol. */
+    private val hisenseVm: TvViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Every palette is dark: light system-bar icons always, whatever the phone's own theme.
         enableEdgeToEdge(SystemBarStyle.dark(AndroidColor.TRANSPARENT), SystemBarStyle.dark(AndroidColor.TRANSPARENT))
+        tvVm.tvRemote = hisenseVm // the Android TV page's volume keys go to the TV's own remote once it is paired
         if (savedInstanceState == null) handleLink(intent)
         setContent {
             val look = vm.appearance
@@ -92,7 +98,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .termBackground()
                             .let { if (term.crt && term.scanlines) it.crtOverlay() else it },
-                    ) { App(vm, tvVm) }
+                    ) { App(vm, tvVm, hisenseVm) }
                 }
             }
         }
@@ -123,7 +129,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun App(vm: HomeViewModel, tvVm: RemoteViewModel) {
+private fun App(vm: HomeViewModel, tvVm: RemoteViewModel, hisenseVm: TvViewModel) {
     val snackbar = remember { SnackbarHostState() }
 
     // Back is the only way to the menu, the same on every page (docs/PLAN.md, "App layout").
@@ -172,11 +178,21 @@ private fun App(vm: HomeViewModel, tvVm: RemoteViewModel) {
                             Section.MENU -> MenuScreen(vm)
                             Section.SWITCHES -> SwitchesScreen(vm)
                             Section.AMP -> AmpScreen(vm.title(Section.AMP), vm.irBridge.isNotBlank(), vm.irStatus, vm::press)
-                            Section.TV -> TvSection(tvVm, onAddApp = { vm.openSettings("AppShortcuts", Section.TV) })
-                            Section.TV_IR -> TvIrScreen(vm.title(Section.TV_IR), vm.irBridge.isNotBlank(), vm.irStatus, vm::press) {
-                                // Wake-on-LAN to the TV set up in Settings > TV: its MAC address.
-                                vm.message = if (tvVm.wakeTv()) "Wake signal sent (works when the TV is fully in standby)"
-                                else "Set the TV's MAC address in Settings > TV"
+                            Section.TV -> TvSection(tvVm, onAddApp = { vm.openSettings("AppShortcuts", Section.TV) }, onSwitchToTv = { vm.open(Section.TV_IR) })
+                            // The section keeps its stored name from when the page went through the IR Bridge.
+                            Section.TV_IR -> {
+                                val audioTv by tvVm.audioTv.collectAsStateWithLifecycle()
+                                TvScreen(
+                                    vm.title(Section.TV_IR), hisenseVm,
+                                    TvPageLinks(
+                                        tvChosen = audioTv != null,
+                                        // Wake-on-LAN to the TV set up in Settings > TV: its MAC address.
+                                        wake = tvVm::wakeTv,
+                                        message = { vm.message = it },
+                                        openSettings = { vm.openSettings("Tv", Section.TV_IR) },
+                                        openAndroidTv = { vm.open(Section.TV) },
+                                    ),
+                                )
                             }
                             Section.PAGE -> CustomPageScreen(vm)
                             Section.HDMI -> HdmiScreen(vm.title(Section.HDMI), vm.irBridge.isNotBlank(), vm.irStatus, vm::press)

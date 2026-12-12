@@ -136,7 +136,7 @@ class FixtureTest {
             b.getString("id"), b.getString("name"),
             (0 until steps.length()).map { i ->
                 val s = steps.getJSONObject(i)
-                Step(StepKind.entries.single { it.id == s.getString("do") }, s.optString("key"), s.optString("output"), s.optInt("seconds"))
+                Step(StepKind.entries.single { it.id == s.getString("do") }, s.optString("key"), s.optString("output"), s.optInt("seconds"), s.optString("name"))
             },
         )
     }

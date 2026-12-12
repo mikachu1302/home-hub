@@ -19,6 +19,8 @@ enum PadPage: Int, CaseIterable {
 struct RemoteScreen: View {
     let tv: PairedTv
     var onAddApp: () -> Void
+    /// Home Hub: the key at the bottom that switches straight to the TV page.
+    var onSwitchToTv: () -> Void
 
     @EnvironmentObject private var vm: RemoteViewModel
     @Environment(\.term) private var term
@@ -42,7 +44,7 @@ struct RemoteScreen: View {
                 AppRow(onAddApp: onAddApp)
                 SwipePager(count: PadPage.allCases.count, page: $page) { i in PageContent(entry: PadPage(rawValue: i) ?? .pad) }
                 PagerDots(count: PadPage.allCases.count, page: $page) { PadPage(rawValue: $0)?.label ?? "" }
-                BottomControls(keyboardOpen: keyboard != nil, onKeyboard: toggleKeyboard)
+                BottomControls(keyboardOpen: keyboard != nil, onKeyboard: toggleKeyboard, onSwitchToTv: onSwitchToTv)
                     .environment(\.swipeable, true)
             }
             // Extra room below: the home-gesture area reaches higher than the system bar's own inset.
@@ -76,8 +78,9 @@ struct RemoteScreen: View {
 
 // MARK: - status
 
-/// A status chip; with `glyph` (Home Hub) the glass style shows only that icon, `text` is what VoiceOver says.
-private struct Chip: Identifiable {
+/// A status chip; with `glyph` (Home Hub) the glass style shows only that icon, `text` is what VoiceOver says. The TV
+/// page's header uses the same chips (TvScreen.swift).
+struct Chip: Identifiable {
     let id = UUID()
     let text: String
     let color: Color
@@ -110,7 +113,7 @@ private func statusChips(link: Link, state: TvState, voice: VoiceUi, term: TermT
 }
 
 /// The status line of the CRT style: chips as upper-case text separated by dots.
-private func statusLine(_ chips: [Chip], separator: Color, font: Font) -> Text {
+func statusLine(_ chips: [Chip], separator: Color, font: Font) -> Text {
     var text = Text("")
     for (index, chip) in chips.enumerated() {
         if index > 0 { text = text + Text("  ·  ").foregroundColor(separator) }
@@ -119,7 +122,7 @@ private func statusLine(_ chips: [Chip], separator: Color, font: Font) -> Text {
     return text.font(font)
 }
 
-private struct StatusChipView: View {
+struct StatusChipView: View {
     @Environment(\.term) private var term
     let chip: Chip
 
@@ -402,12 +405,14 @@ struct MoreKeysPage: View {
 
 struct BottomControls: View {
     @EnvironmentObject private var vm: RemoteViewModel
+    @EnvironmentObject private var hisense: TvViewModel
     @Environment(\.term) private var term
     let keyboardOpen: Bool
     let onKeyboard: () -> Void
+    let onSwitchToTv: () -> Void
 
     var body: some View {
-        let volume = vm.audio.map { Volume(level: $0.level, max: 100, muted: $0.muted) } ?? vm.tvState.volume
+        let volume = shownVolume(vm, hisense)
         let muted = volume?.muted == true
         HStack(spacing: 8) {
             Rocker(title: volume == nil ? "VOL" : (muted ? "MUTED" : "VOL \(volume!.level)"),
@@ -426,13 +431,24 @@ struct BottomControls: View {
                                onDown: { vm.startVoice() }, onUp: { vm.stopVoice() })
                     ClusterKey(label: "BACK", description: "Back", glyph: "back", key: Key.back)
                 }
-                RemoteButton("Play or pause", key: Key.playPause, height: 56, look: .primary, shape: term.crt ? nil : .round) { color in
-                    if term.crt { CrtText("PLAY / PAUSE", size: 17, color: color, glow: true) } else { Glyph(name: "play", color: color, size: 26) }
+                // Home Hub: the TV page has the key back to here in the same place.
+                OneTwoRow { width in
+                    PageSwitchKey(text: "TV", description: "Switch to the TV page", identifier: "switch-tv", width: width, onClick: onSwitchToTv)
+                } right: { width in
+                    playPause(width)
                 }
             }
             Rocker(title: "CH", upLabel: "Channel up", upKey: Key.channelUp, downLabel: "Channel down", downKey: Key.channelDown)
         }
         .frame(height: term.crt ? 184 : 188)
+    }
+}
+
+extension BottomControls {
+    fileprivate func playPause(_ width: CGFloat) -> some View {
+        RemoteButton("Play or pause", key: Key.playPause, width: width, height: 56, look: .primary, shape: term.crt ? nil : KeyShape(radius: 28)) { color in
+            if term.crt { CrtText("PLAY/PAUSE", size: 15, color: color, glow: true) } else { Glyph(name: "play", color: color, size: 26) }
+        }
     }
 }
 

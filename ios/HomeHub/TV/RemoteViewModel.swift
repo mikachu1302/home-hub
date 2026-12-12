@@ -15,27 +15,14 @@ enum PairingUi: Equatable {
     case failed(String)
 }
 
-/// Fires once; `wait()` returns when it has (or at once if it already did).
-private final class OneShot {
-    private let lock = NSLock()
-    private var fired = false
-    private var continuation: CheckedContinuation<Void, Never>?
-
-    func wait() async {
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            lock.lock()
-            if fired { lock.unlock(); c.resume() } else { continuation = c; lock.unlock() }
-        }
-    }
-
-    func fire() {
-        lock.lock()
-        fired = true
-        let c = continuation
-        continuation = nil
-        lock.unlock()
-        c?.resume()
-    }
+/// Home Hub: the Hisense TV's own remote, as the Android TV page's volume keys see it (`TvViewModel`).
+@MainActor
+protocol TvRemoteKeys: AnyObject {
+    /// This phone has the certificate and a pairing: the TV's own remote is the way to its volume.
+    var remotePaired: Bool { get }
+    /// One volume step; false when the TV is not connected.
+    func volume(up: Bool) -> Bool
+    func mute() -> Bool
 }
 
 /// tv-remote's view model (the Android TV page and its blocks): paired TVs, the connection, TV state, voice, its
@@ -208,6 +195,7 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
     }
 
     func press(_ keyCode: Int, _ direction: Direction = .short) {
+        if tvRemoteKey(keyCode, direction) { return }
         if demo {
             if direction != .endLong { DemoLog.shared.keys.append("\(keyCode)") }
             return
@@ -333,12 +321,49 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
 
     // MARK: - the TV's own volume and power
 
+    /// Home Hub: the Hisense TV's own remote (`TvViewModel`), set by the app. Once this phone is paired with the TV,
+    /// volume and mute go there and the UPnP volume below is not used at all: every UPnP request makes the TV ask on
+    /// screen whether the phone may control it (the user's report, 2026-12-12).
+    weak var tvRemote: TvRemoteKeys?
+
+    /// The volume keys belong to the TV's own remote (Settings > TV shows it too).
+    var tvRemoteTakesVolume: Bool { settings.tvVolume && tvRemote?.remotePaired == true }
+
+    /// Volume and mute for the TV's own remote; true when it took the key (also while it is not connected).
+    private func tvRemoteKey(_ code: Int, _ direction: Direction) -> Bool {
+        guard let remote = tvRemote, code == Key.volumeUp || code == Key.volumeDown || code == Key.volumeMute else { return false }
+        guard tvRemoteTakesVolume else { return false }
+        let send: () -> Void = {
+            if code == Key.volumeMute { _ = remote.mute() } else { _ = remote.volume(up: code == Key.volumeUp) }
+        }
+        switch direction {
+        case .short:
+            send()
+        case .startLong:
+            ramp?.cancel()
+            send()
+            // A held volume key keeps stepping, like a key held on a remote; mute is one press.
+            if code != Key.volumeMute {
+                ramp = Task {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    while !Task.isCancelled {
+                        send()
+                        try? await Task.sleep(nanoseconds: 150_000_000)
+                    }
+                }
+            }
+        case .endLong:
+            ramp?.cancel()
+        }
+        return true
+    }
+
     /// Polls the TV's volume while a page with the remote is visible; nil while it does not answer (off, or another network).
     private func startAudio() {
         guard audioLoop == nil else { return }
         audioLoop = Task { [self] in
             while !Task.isCancelled {
-                guard let tv = audioTv, settings.tvVolume else {
+                guard let tv = audioTv, settings.tvVolume, !tvRemoteTakesVolume else {
                     audio = nil
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
                     continue

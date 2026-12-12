@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.sp
 import io.github.mikachu1302.homehub.core.AmpKeys
 import io.github.mikachu1302.homehub.core.HdmiKeys
 import io.github.mikachu1302.homehub.core.IrKey
-import io.github.mikachu1302.homehub.core.TvIrKeys
 
 /** Repeats of a held IR key: slower than tv-remote's 150 ms, the bridge needs about 0.1 to 0.3 s per key. */
 const val IR_REPEAT_MS = 200L
@@ -173,73 +172,6 @@ private fun InputRocker(next: IrKey, previous: IrKey, enabled: Boolean, onPress:
     }
 }
 
-/**
- * TV over IR: Power in the header; tv-remote's dial in the middle (arrows and OK, for the input menu); at the bottom
- * the VOL rocker, Wake (Wake-on-LAN, from tv-remote: switches the TV on from deep standby), Mute and Back, and Source as the wide key where tv-remote has Play/Pause. Disabled until the bridge is set up.
- */
-@Composable
-fun TvIrScreen(title: String, ready: Boolean, status: IrStatus?, onPress: (IrKey, Boolean) -> Unit, onWake: () -> Unit) {
-    val term = LocalTerm.current
-    IrPage(
-        title, ready, status, TvIrKeys.power, TvIrKeys.volumeUp, TvIrKeys.volumeDown, onPress,
-        pad = {
-            DPad(ready) { key, repeated ->
-                onPress(
-                    when (key) {
-                        PadKey.Up -> TvIrKeys.up
-                        PadKey.Down -> TvIrKeys.down
-                        PadKey.Left -> TvIrKeys.left
-                        PadKey.Right -> TvIrKeys.right
-                        PadKey.Ok -> TvIrKeys.ok
-                    },
-                    repeated,
-                )
-            }
-        },
-        cluster = {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                WakeKey(onWake)
-                ClusterKey(TvIrKeys.mute, "MUTE", "speaker-off", ready, onPress)
-                ClusterKey(TvIrKeys.back, "BACK", "back", ready, onPress)
-            }
-            IrKeyButton(
-                TvIrKeys.source, "SOURCE", null, ready, onPress, Modifier.fillMaxWidth().height(56.dp),
-                glassText = "Source", look = Look.Primary, shape = if (term.crt) null else RoundedCornerShape(28.dp), fontSize = 17,
-            )
-        },
-    )
-}
-
-/**
- * Wake-on-LAN (tv-remote's "TV on"): not IR, a network packet to the TV's MAC address from Settings > TV. Works
- * only from the TV's real standby, a few minutes after it was switched off; IR power works from either.
- */
-@Composable
-private fun RowScope.WakeKey(onWake: () -> Unit) {
-    val term = LocalTerm.current
-    val shape = if (term.crt) null else RoundedCornerShape(30.dp)
-    RemoteButton("Wake the TV (Wake-on-LAN)", Modifier.weight(1f).height(60.dp), look = Look.Primary, shape = shape, onClick = onWake) {
-        Text(if (term.crt) "WAKE" else "Wake", color = it, fontSize = if (term.crt) 18.sp else 16.sp, fontWeight = if (term.crt) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1)
-    }
-}
-
-/** A volume pair side by side (− VOL +) for custom-page blocks; both repeat while held. */
-@Composable
-fun VolumeRow(down: IrKey, up: IrKey, enabled: Boolean, onPress: (IrKey, Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val term = LocalTerm.current
-    val p = term.palette
-    @Composable
-    fun Key(key: IrKey, text: String, m: Modifier) = RemoteButton(
-        key.label, m.height(64.dp), enabled = enabled, repeat = true, repeatEveryMs = IR_REPEAT_MS, look = Look.Primary,
-        shape = if (term.crt) null else CircleShape, onPress = { onPress(key, it) },
-    ) { Text(text, color = it, fontSize = 30.sp, fontWeight = FontWeight.Bold, style = glowIf(term.crt && enabled, it)) }
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Key(down, "−", Modifier.weight(1f))
-        Text("VOL", color = p.dim, fontSize = 12.sp, maxLines = 1)
-        Key(up, "+", Modifier.weight(1f))
-    }
-}
-
 /** The HDMI switch (its own IR remote, docs/PROTOCOLS.md): five inputs and "next", as large keys. */
 @Composable
 fun HdmiScreen(title: String, ready: Boolean, status: IrStatus?, onPress: (IrKey, Boolean) -> Unit) {
@@ -317,22 +249,6 @@ fun IrKeyButton(
     }
 }
 
-/** tv-remote's cluster key: a wide text key in the CRT style, a round icon key in the glass style. */
-@Composable
-fun RowScope.ClusterKey(key: IrKey, crtText: String, glyph: String?, enabled: Boolean, onPress: (IrKey, Boolean) -> Unit, glassText: String = crtText) {
-    val term = LocalTerm.current
-    if (term.crt || glyph == null) {
-        IrKeyButton(
-            key, crtText, glyph, enabled, onPress, Modifier.weight(1f).height(60.dp), glassText = glassText,
-            shape = if (term.crt) null else RoundedCornerShape(30.dp),
-        )
-    } else {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            IrKeyButton(key, crtText, glyph, enabled, onPress, Modifier.size(60.dp), shape = CircleShape)
-        }
-    }
-}
-
 /** tv-remote's rocker: + on top, − below, both repeat while held. */
 @Composable
 private fun Rocker(
@@ -386,17 +302,17 @@ enum class PadKey(val label: String) { Up("Up"), Down("Down"), Left("Left"), Rig
 
 /** The D-pad for the current style: a cross of square keys (CRT) or a round dial (glass). Arrows repeat while held. */
 @Composable
-fun DPad(enabled: Boolean, onKey: (PadKey, Boolean) -> Unit) {
-    if (LocalTerm.current.crt) CrtPad(enabled, onKey) else GlassDial(enabled, onKey)
+fun DPad(enabled: Boolean, repeatEveryMs: Long = IR_REPEAT_MS, onKey: (PadKey, Boolean) -> Unit) {
+    if (LocalTerm.current.crt) CrtPad(enabled, repeatEveryMs, onKey) else GlassDial(enabled, repeatEveryMs, onKey)
 }
 
 @Composable
-private fun CrtPad(enabled: Boolean, onKey: (PadKey, Boolean) -> Unit) {
+private fun CrtPad(enabled: Boolean, repeatEveryMs: Long, onKey: (PadKey, Boolean) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val cell = minOf(92.dp, (maxHeight - 12.dp) / 3, (maxWidth - 12.dp) / 3)
         @Composable
         fun Arrow(key: PadKey, dir: String) = RemoteButton(
-            key.label, Modifier.size(cell), enabled = enabled, repeat = true, repeatEveryMs = IR_REPEAT_MS,
+            key.label, Modifier.size(cell), enabled = enabled, repeat = true, repeatEveryMs = repeatEveryMs,
             onPress = { onKey(key, it) },
         ) { Triangle(dir, it, Modifier.size(30.dp)) }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -414,7 +330,7 @@ private fun CrtPad(enabled: Boolean, onKey: (PadKey, Boolean) -> Unit) {
 }
 
 @Composable
-private fun GlassDial(enabled: Boolean, onKey: (PadKey, Boolean) -> Unit) {
+private fun GlassDial(enabled: Boolean, repeatEveryMs: Long, onKey: (PadKey, Boolean) -> Unit) {
     val p = LocalTerm.current.palette
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // 272 dp when there is room (the glow around the ring needs a little air), smaller otherwise.
@@ -424,7 +340,7 @@ private fun GlassDial(enabled: Boolean, onKey: (PadKey, Boolean) -> Unit) {
         val edge = 10.dp * s
         @Composable
         fun Arrow(key: PadKey, dir: String, modifier: Modifier) = RemoteButton(
-            key.label, modifier.size(arrow), enabled = enabled, repeat = true, repeatEveryMs = IR_REPEAT_MS,
+            key.label, modifier.size(arrow), enabled = enabled, repeat = true, repeatEveryMs = repeatEveryMs,
             ghost = true, shape = CircleShape, onPress = { onKey(key, it) },
         ) { Glyph(dir, it, Modifier.size(32.dp), 2.4f) }
         Box(Modifier.size(dial).dialRing(p), contentAlignment = Alignment.Center) {

@@ -35,7 +35,7 @@ tv-remote's PWR key (tried below the header and at the bottom: both felt wrong).
 | Amplifier | header with Power; one centered group: tv-remote's VOL rocker with Mute below it, and beside it on the right the input as an upright rocker of the same total height (up = next, down = previous) |
 | Android TV | tv-remote's screens as they are (its header with the TV switcher and status chips, without the "tv on/off" chip so the open app fits in the row (the power key still glows while the stick is on), the connection as a link icon (glass; CRT keeps its text line), chips on one line that never wraps, app row, the swipeable pad / number pad / more keys, the bottom cluster, keyboard bar, find and pair: with the page header and its back key, the search starts on "Find TVs" or "Add a TV"), without its settings key. tv-remote's settings are split by what they belong to (2026-11-17): Settings > Remote (haptics for every key; keep-awake and theater mode on every control page; smooth press for the stick), Settings > TV (the TV's network volume and Wake-on-LAN MAC), Settings > Android TV (paired sticks, app shortcuts). The app row's "+" opens the app shortcuts, and back returns to the Android TV page |
 | HDMI Switch | its own page and menu entry: inputs 1–5 and Next as large keys |
-| TV (IR) | laid out like tv-remote's remote: header; tv-remote's D-pad in the middle (CRT cross / glass dial, for the input menu); at the bottom the VOL rocker, Wake (Wake-on-LAN, moved here from the TV page), Mute and Back as tv-remote's cluster keys, and Source as the wide key in tv-remote's Play/Pause spot; Power in the header |
+| TV | the Hisense TV over its own protocol (since 2026-12-12; over IR before), laid out like the Android TV page: header with the connection and what is on screen ("Connected · Console") and the Power key, lit while the TV reports it is on; in the middle a pager with two pages, tv-remote's D-pad (CRT cross / glass dial) and, one swipe to the right, **Inputs**: one key per input the TV lists, under the name set on the TV, two to a row, the one in use lit; at the bottom the VOL rocker with the reported level ("VOL 46", "MUTED"), the cluster Home, Menu, Back / Wake (Wake-on-LAN), Exit, Mute, and in the last row "ATV", a key straight to the Android TV page, with Input (the TV's input menu) beside it at twice its width (the Android TV page has "TV" and Play/Pause in the same places; the user's call, 2026-12-12: switching between the two without the menu). Until the TV is chosen, the certificate imported and the phone paired, the page says what is missing instead; pairing (a 4-digit PIN, sent at the fourth digit) runs on it |
 | Settings | an overview with one row per topic and its summary (Devices, IR Bridge, Remote, TV, Android TV, Look, Share), each opening its own page; tv-remote's back key, cards, style cards and palette chips. Back goes page → overview → menu |
 | Menu, Edit | the menu's own "Edit" key: drag entries into order, rename them, delete custom pages (with a confirmation; 2026-11-18), "+ New page" (decided 2026-11-17: order is changed on the menu itself, not in Settings) |
 
@@ -47,19 +47,20 @@ glows in the flag's colours instead of only pink and light blue. Colours with a 
 is pink. Other palettes have no flag and are unchanged.
 
 Menu names (default titles, 2026-11-17): **"Android TV"** is the stick's remote (from tv-remote, `Section.TV`), **"TV"**
-is the TV over IR (`Section.TV_IR`, called "TV (IR)" elsewhere in these docs). The user can rename both.
+is the Hisense TV itself (`Section.TV_IR`: the name is stored, so it stays from when the page went over IR). The user can rename both.
 
 ## Custom pages (decided 2026-11-17)
 
 The user builds own pages from **ready-made blocks stacked top to bottom** (not a free grid of single keys): each block
-lays itself out in both styles, so a page always looks right. The built-in pages (Amplifier, TV (IR), HDMI Switch, Android TV)
+lays itself out in both styles, so a page always looks right. The built-in pages (Amplifier, TV, HDMI Switch, Android TV)
 **stay fixed**; custom pages are extra menu entries, ordered with the rest.
 
-- Blocks (`BlockKind`): amplifier volume and mute; amplifier power and input; TV (IR) arrows, OK, back; TV (IR) power,
-  source, mute; TV (IR) volume; HDMI Switch inputs; one Shelly output; and the Android TV blocks (2026-11-17), pieces of
+- Blocks (`BlockKind`): amplifier volume and mute; amplifier power and input; TV arrows, OK, home, menu, back; TV power,
+  input, mute; TV volume (the TV's blocks talk to the TV over its own protocol since 2026-12-12; their ids still say
+  `tv_ir_`); HDMI Switch inputs; one Shelly output; and the Android TV blocks (2026-11-17), pieces of
   tv-remote's remote with its own keys: app shortcuts, arrows and OK, power/home/back/menu/play, volume and mute (the
   TV's own volume when set up), number pad, playback and more keys. A page with Android TV blocks connects to the stick
-  while it is shown; its status line then shows the connection (IR blocks: the last IR key). Each block once per section (a switch block once per output).
+  while it is shown, one with TV blocks to the TV; its status line then shows the connection (IR blocks: the last IR key). Each block once per section (a switch block once per output).
 - A page has one or more **sections** (decided 2026-11-17). With more than one, everything under the header swipes
   sideways between them, with tv-remote's dots below; a touch on a key waits 100 ms to see whether it is a swipe
   (tv-remote's `LocalSwipeable`), so a swipe never presses a key. No fixed blocks for now.
@@ -75,14 +76,19 @@ One key that runs several steps in order, for example "Android TV on, TV on, amp
 
 - An action is a **block on a custom page** ("Action · one key, your own steps"; as many per section as wanted): a wide
   key with the action's name and the steps in small print under it. It runs on release, so a swipe runs nothing.
-- **The user builds the step list** (`core/Actions.kt`, `StepKind`): Android TV on / off, TV on (Wake-on-LAN), any IR
-  key the bridge has (amp power, amp next/previous input, amp mute, TV power, TV source, TV mute, HDMI 1–5, HDMI next),
+- **The user builds the step list** (`core/Actions.kt`, `StepKind`): Android TV on / off; the TV over its own
+  protocol (2026-12-12): TV on, TV off, TV input (one of the inputs the TV listed, by its name on the TV), TV mute,
+  TV input menu, TV home; the IR keys the bridge has for the other devices (amp power, amp next/previous input, amp
+  mute, HDMI 1–5, HDMI next; the TV's IR keys left the editor, steps saved with them still run),
   a Shelly output on / off, wait 1–30 s. Edit mode: "Steps" on the block opens the name and the list ("↑" moves a
   step up, "✕" removes it, "+ Step").
-- **Power over IR toggles** (no discrete on code works for the amp or the TV, docs/PROTOCOLS.md): those steps are sent
-  as toggles and labelled "(toggle)"; an "all on" action is meant for when the devices are off. The stick is real
+- **Amp power over IR toggles** (no discrete on code works, docs/PROTOCOLS.md): that step is sent as a toggle and
+  labelled "(toggle)"; an "all on" action is meant for when the amp is off. **The TV is real on/off**: "TV on" does
+  nothing when the TV reports it is on, presses power when it reports standby, and sends Wake-on-LAN when it does not
+  answer (deep standby, or no pairing); "TV off" presses power only when the TV reports it is on, and says so when the
+  TV cannot be reached. "TV input" waits for a TV that is just coming on. The stick is real
   on/off: the app reads its power state and presses power only when needed (the one-way wake/sleep key when the state
-  is unknown). Wake-on-LAN is a real "on", but only from deep standby.
+  is unknown).
 - Running: the page header shows "Name: 2/5 Amp power (toggle)…", then "✓ Name sent" or "✗ Name: step: reason". A
   failed step does not stop the others. An IR step waits 300 ms before the next one; one action at a time; it runs on
   when the page is left. A page with stick steps connects to the stick while it is shown, like Android TV blocks.

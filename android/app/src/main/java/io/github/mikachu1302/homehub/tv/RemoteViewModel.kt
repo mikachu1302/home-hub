@@ -25,6 +25,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.net.Inet4Address
 
+/** What the Android TV page needs from the Hisense TV's own remote: its volume keys (Home Hub, ui/TvViewModel). */
+interface TvRemoteKeys {
+    /** This phone has the certificate and a pairing: the TV's own remote is the way to its volume. */
+    val paired: Boolean
+
+    /** One volume step; false when the TV is not connected. */
+    fun volume(up: Boolean): Boolean
+
+    fun mute(): Boolean
+}
+
 data class PairedTv(val name: String, val host: String, val pin: String)
 
 enum class Link { Idle, Connecting, Connected, Retrying, PinChanged }
@@ -211,11 +222,48 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), ActionTargets {
     }
 
     fun press(keyCode: Int, direction: Direction = Direction.Short) {
+        if (tvRemoteKey(keyCode, direction)) return
         if (audioKey(keyCode, direction)) return
         withConnection { it.send(keyCode, direction) }
     }
 
     // ------------------------------------------------------------ the TV's own volume and power
+
+    /**
+     * Home Hub: the Hisense TV's own remote (ui/TvViewModel), set by MainActivity. Once this phone is paired with the
+     * TV, volume and mute go there and the UPnP volume below is not used at all: every UPnP request makes the TV ask
+     * on screen whether the phone may control it (the user's report, 2026-12-12).
+     */
+    @Volatile var tvRemote: TvRemoteKeys? = null
+
+    private fun tvRemoteTakesVolume() = _settings.value.tvVolume && tvRemote?.paired == true
+
+    /** Volume and mute for the TV's own remote; true when it took the key (also while it is not connected). */
+    private fun tvRemoteKey(code: Int, direction: Direction): Boolean {
+        val remote = tvRemote ?: return false
+        if (code != Key.VOLUME_UP && code != Key.VOLUME_DOWN && code != Key.VOLUME_MUTE) return false
+        if (!tvRemoteTakesVolume()) return false
+        fun send() = if (code == Key.VOLUME_MUTE) remote.mute() else remote.volume(up = code == Key.VOLUME_UP)
+        when (direction) {
+            Direction.Short -> send()
+            Direction.StartLong -> {
+                ramp?.cancel()
+                send()
+                // A held volume key keeps stepping, like a key held on a remote; mute is one press.
+                if (code != Key.VOLUME_MUTE) ramp = viewModelScope.launch {
+                    delay(400)
+                    while (true) {
+                        send()
+                        delay(150)
+                    }
+                }
+            }
+            Direction.EndLong -> {
+                ramp?.cancel()
+            }
+        }
+        return true
+    }
 
     /** Polls the TV's volume while a page with the remote is visible; null while it does not answer (off, or another network). */
     private fun startAudio() {
@@ -223,7 +271,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), ActionTargets {
         audioLoop = viewModelScope.launch(Dispatchers.IO) {
             while (true) {
                 val tv = _audioTv.value
-                if (tv == null || !_settings.value.tvVolume) {
+                if (tv == null || !_settings.value.tvVolume || tvRemoteTakesVolume()) {
                     _audio.value = null
                     delay(1_000)
                     continue

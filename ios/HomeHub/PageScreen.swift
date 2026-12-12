@@ -7,6 +7,8 @@ import HomeHubCore
 struct CustomPageScreen: View {
     @EnvironmentObject private var vm: HomeModel
     @EnvironmentObject private var tvVm: RemoteViewModel
+    /// The TV page's view model: connected while this page shows the TV's blocks.
+    @EnvironmentObject private var hisense: TvViewModel
     @Environment(\.term) private var term
     @StateObject private var pageDrag = PageDragState()
     @State private var editing: Bool?
@@ -47,14 +49,9 @@ struct CustomPageScreen: View {
 
     @ViewBuilder private func content(_ page: CustomPage, _ index: Int) -> some View {
         let isEditing = isEditing(page)
-        let hasIr = page.blocks.contains { $0.kind != .switchOutput && $0.kind != .action && !$0.kind.androidTv }
-        let hasAtv = page.blocks.contains { $0.kind.androidTv }
-        // Actions need the bridge or the stick only for their steps of that kind.
-        let actionSteps = Set(page.blocks.compactMap(\.action).flatMap(\.steps).map(\.kind))
-        let needsBridge = hasIr || actionSteps.contains(.ir)
-        let needsStick = hasAtv || actionSteps.contains(.stickOn) || actionSteps.contains(.stickOff)
+        let needs = PageNeeds(page)
         let ready = !vm.irBridge.isEmpty
-        let line: (String?, Color?) = isEditing ? (nil, nil) : status(page, hasIr: hasIr, hasAtv: hasAtv, ready: ready)
+        let line: (String?, Color?) = isEditing ? (nil, nil) : status(page, needs, ready: ready)
         let header = PageHeader(page.title, status: line.0, statusColor: line.1) {
             HeaderTextKey(description: isEditing ? "Done editing" : "Edit this page", text: isEditing ? "Done" : "Edit") { editing = !isEditing }
         }
@@ -68,7 +65,7 @@ struct CustomPageScreen: View {
                                      onSteps: { editor = .steps(actionId: $0) }, onRemoveSection: { dialog = .removeSection },
                                      onDelete: { dialog = .deletePage })
                         } else {
-                            notices(needsBridge: needsBridge, needsStick: needsStick, hasAtv: hasAtv, hasIr: hasIr, ready: ready)
+                            notices(needs, ready: ready)
                             blockList(page.blocks)
                         }
                     }
@@ -77,7 +74,7 @@ struct CustomPageScreen: View {
             } else {
                 VStack(spacing: 10) {
                     header
-                    notices(needsBridge: needsBridge, needsStick: needsStick, hasAtv: hasAtv, hasIr: hasIr, ready: ready)
+                    notices(needs, ready: ready)
                     SwipePager(count: page.sections.count, page: $shown, spacing: 16) { i in
                         ScrollView { blockList(page.sections[i].blocks).padding(.top, 4).padding(.bottom, 8) }
                     }
@@ -86,9 +83,11 @@ struct CustomPageScreen: View {
                 .padding(.init(top: Dimens.topPadding, leading: 16, bottom: 16, trailing: 16))
             }
         }
-        // Switch blocks are polled; the stick stays connected while the page shows its blocks or steps.
+        // Switch blocks are polled; the stick stays connected while the page shows its blocks or steps, the TV while
+        // it shows the TV's blocks.
         .modifier(PollDevices(enabled: page.blocks.contains { $0.kind == .switchOutput }, withConfig: false))
-        .modifier(ConnectWhileVisible(enabled: needsStick && !isEditing))
+        .modifier(ConnectWhileVisible(enabled: needs.stick && !isEditing))
+        .modifier(ConnectTvWhileVisible(enabled: needs.tvRemote && !isEditing))
     }
 
     private func blockList(_ blocks: [Block]) -> some View {
@@ -97,13 +96,14 @@ struct CustomPageScreen: View {
         }
     }
 
-    /// An action's progress or result first; then IR blocks: the last key's fate; only Android TV blocks: the stick.
-    private func status(_ page: CustomPage, hasIr: Bool, hasAtv: Bool, ready: Bool) -> (String?, Color?) {
+    /// An action's progress or result first; then IR blocks: the last key's fate; only Android TV blocks: the stick;
+    /// only the TV's blocks: the TV.
+    private func status(_ page: CustomPage, _ needs: PageNeeds, ready: Bool) -> (String?, Color?) {
         if let run = vm.actionRun, run.pageId == page.id {
             return (run.text, !run.done ? term.dim : run.failed ? term.warn : term.primary)
         }
-        if hasIr { return (irStatusText(vm.irStatus, ready: ready), irStatusColor(vm.irStatus, term)) }
-        if hasAtv {
+        if needs.hasIr { return (irStatusText(vm.irStatus, ready: ready), irStatusColor(vm.irStatus, term)) }
+        if needs.hasAtv {
             switch tvVm.link {
             case .connected: return ("Connected to \(tvVm.paired?.name ?? "the stick")", term.primary)
             case .connecting: return ("Connecting…", term.dim)
@@ -112,16 +112,31 @@ struct CustomPageScreen: View {
             case .idle: return ("Not connected", term.dim)
             }
         }
+        if needs.hasTv {
+            let line = tvStatus(hisense.link, hisense.state, term)
+            return (line.0, line.1)
+        }
         return (nil, nil)
     }
 
-    @ViewBuilder private func notices(needsBridge: Bool, needsStick: Bool, hasAtv: Bool, hasIr: Bool, ready: Bool) -> some View {
-        if needsBridge && !ready { Notice(text: "Set up the IR Bridge in Settings first.") }
-        if needsStick && tvVm.paired == nil { Notice(text: "Pair the Android TV stick on its page first.") }
+    @ViewBuilder private func notices(_ needs: PageNeeds, ready: Bool) -> some View {
+        if needs.bridge && !ready { Notice(text: "Set up the IR Bridge in Settings first.") }
+        if needs.stick && tvVm.paired == nil { Notice(text: "Pair the Android TV stick on its page first.") }
+        tvNotices(needs)
         // With IR blocks the header shows the IR status, so the stick's connection problems go here.
-        if hasAtv && hasIr && tvVm.paired != nil {
+        if needs.hasAtv && needs.hasIr && tvVm.paired != nil {
             if tvVm.link == .retrying { Notice(text: "Can't reach the stick, retrying.") }
             if tvVm.link == .pinChanged { Notice(text: "The stick's certificate changed: pair again on the Android TV page.") }
+        }
+    }
+
+    @ViewBuilder private func tvNotices(_ needs: PageNeeds) -> some View {
+        let set = hisense.paired && hisense.certificate != nil
+        if needs.hasTv && !set { Notice(text: "Set up the TV on its page first.") }
+        // The header shows one status; the TV's connection problems go here when it shows another.
+        if needs.hasTv && set && (needs.hasIr || needs.hasAtv) {
+            if hisense.link == .retrying { Notice(text: "Can't reach the TV, retrying.") }
+            if hisense.link == .pairAgain || hisense.link == .certificateChanged { Notice(text: "The TV needs pairing again: open the TV page.") }
         }
     }
 
@@ -167,11 +182,38 @@ struct CustomPageScreen: View {
             }, onDismiss: { editor = nil })
         case .steps(let id):
             if let action = section.blocks.first(where: { $0.action?.id == id })?.action {
-                ActionEditor(action: action, onChange: { a in
+                ActionEditor(action: action, tvSources: hisense.sources, onChange: { a in
                     setSection(page, index, PageSection(section.blocks.map { $0.action?.id == a.id ? Block(.action, action: a) : $0 }))
                 }, onDone: { editor = nil })
             }
         }
+    }
+}
+
+/// What a page's blocks and actions talk to.
+private struct PageNeeds {
+    /// Blocks for the IR Bridge (amplifier, HDMI Switch).
+    let hasIr: Bool
+    let hasAtv: Bool
+    /// Blocks for the Hisense TV over its own protocol.
+    let hasTv: Bool
+    let bridge: Bool
+    let stick: Bool
+    /// The TV's own remote is used: by its blocks, by an action's TV steps, or by the Android TV volume block once the
+    /// TV is paired.
+    let tvRemote: Bool
+
+    init(_ page: CustomPage) {
+        let kinds = page.blocks.map(\.kind)
+        hasIr = kinds.contains { $0 != .switchOutput && $0 != .action && !$0.androidTv && !$0.tv }
+        hasTv = kinds.contains { $0.tv }
+        hasAtv = kinds.contains { $0.androidTv }
+        // Actions need the bridge or the stick only for their steps of that kind.
+        let steps = Set(page.blocks.compactMap(\.action).flatMap(\.steps).map(\.kind))
+        bridge = hasIr || steps.contains(.ir)
+        stick = hasAtv || steps.contains(.stickOn) || steps.contains(.stickOff)
+        let tvSteps: Set<StepKind> = [.tvWake, .tvOff, .tvInput, .tvKey]
+        tvRemote = hasTv || kinds.contains(.atvVolume) || !steps.isDisjoint(with: tvSteps)
     }
 }
 
@@ -199,6 +241,8 @@ struct BlockView: View {
                 TText(term.crt ? label.uppercased() : label, size: 12, color: term.dim)
                 if block.kind.androidTv {
                     AndroidTvBlock(kind: block.kind, onAddApp: { vm.openSettings(.apps, from: .page) })
+                } else if block.kind.tv {
+                    TvBlock(kind: block.kind, wake: { tvVm.wakeTv() })
                 } else {
                     irBlock(gap).disabled(vm.irBridge.isEmpty)
                 }
@@ -220,17 +264,6 @@ struct BlockView: View {
                 IrKeyButton(key: AmpKeys.inputPrevious, crtText: "‹ INPUT", glyph: nil, height: 60, glassText: "‹ Input").frame(maxWidth: .infinity)
                 IrKeyButton(key: AmpKeys.inputNext, crtText: "INPUT ›", glyph: nil, height: 60, glassText: "Input ›").frame(maxWidth: .infinity)
             }
-        case .tvIrPad:
-            IrDirectionPad().frame(height: 250)
-            HStack(spacing: gap) { IrClusterKey(key: TvIrKeys.back, crtText: "BACK", glyph: "back") }
-        case .tvIrKeys:
-            HStack(spacing: gap) {
-                IrClusterKey(key: TvIrKeys.power, crtText: "PWR", glyph: "power")
-                IrClusterKey(key: TvIrKeys.source, crtText: "SOURCE", glyph: nil, glassText: "Source")
-                IrClusterKey(key: TvIrKeys.mute, crtText: "MUTE", glyph: "speaker-off")
-            }
-        case .tvIrVolume:
-            IrVolumeRow(down: TvIrKeys.volumeDown, up: TvIrKeys.volumeUp)
         case .hdmi:
             HStack(spacing: gap) {
                 ForEach(Array(HdmiKeys.inputs.enumerated()), id: \.offset) { i, key in
@@ -250,6 +283,7 @@ struct BlockView: View {
 private struct ActionKey: View {
     @EnvironmentObject private var vm: HomeModel
     @EnvironmentObject private var tvVm: RemoteViewModel
+    @EnvironmentObject private var hisense: TvViewModel
     @Environment(\.term) private var term
     let action: Action
 
@@ -258,7 +292,7 @@ private struct ActionKey: View {
         let steps = action.steps.map { s in stepTitle(s) { key in vm.outputs.first { $0.key == key }?.name } }.joined(separator: " · ")
         VStack(alignment: .leading, spacing: 6) {
             KeyButton(description: "Run \(action.name)" + (steps.isEmpty ? ", no steps yet" : ": \(steps)"), height: 64, look: .primary,
-                      identifier: "action-" + action.name, onClick: { vm.runAction(action, tv: tvVm) }) { color in
+                      identifier: "action-" + action.name, onClick: { vm.runAction(action, tv: tvVm, hisense: hisense) }) { color in
                 let name = running ? "\(action.name) …" : action.name
                 Text(term.crt ? name.uppercased() : name).font(term.font(18, bold: !term.crt)).foregroundColor(color).lineLimit(1)
             }
@@ -458,13 +492,15 @@ private struct AddBlockDialog: View {
 }
 
 /// What the step picker shows: the list of step kinds, or the second choice for a switch or a wait.
-private enum StepPick { case none, kind, switchOn, switchOff, wait }
+private enum StepPick { case none, kind, switchOn, switchOff, wait, tvInput }
 
 /// An action's name and steps. Steps run top to bottom; "↑" moves one up, "✕" removes it. Changes are saved at once.
 private struct ActionEditor: View {
     @EnvironmentObject private var vm: HomeModel
     @Environment(\.term) private var term
     let action: Action
+    /// The TV's inputs under the names set on the TV, as it last listed them.
+    let tvSources: [VidaaSource]
     let onChange: (Action) -> Void
     let onDone: () -> Void
     @State private var name = ""
@@ -477,6 +513,7 @@ private struct ActionEditor: View {
             case .kind: return "Add a step"
             case .switchOn, .switchOff: return "Which switch?"
             case .wait: return "How long?"
+            case .tvInput: return "Which input?"
             }
         }()
         PickScreen(title: title, closeText: pick == .none ? "Done" : "Back", onClose: { if pick == .none { onDone() } else { pick = .none } }) {
@@ -490,6 +527,9 @@ private struct ActionEditor: View {
                 PickList(rows: outputRows(kind))
             case .wait:
                 PickList(rows: waitRows())
+            case .tvInput:
+                if tvSources.isEmpty { TText("Open the TV page once with the TV on: it then lists its inputs.", color: term.dim) }
+                PickList(rows: inputRows())
             }
         }
         .onAppear { name = action.name }
@@ -517,7 +557,7 @@ private struct ActionEditor: View {
                 }
             }
             TButton(action: { pick = .kind }) { Text("+ Step").frame(maxWidth: .infinity, minHeight: 44) }
-            TText("Power over IR toggles: run it when the devices are off.", size: 12, color: term.dim)
+            TText("Amp power toggles: run it when the amp is off. TV on and off check the TV first.", size: 12, color: term.dim)
         }
     }
 
@@ -525,8 +565,14 @@ private struct ActionEditor: View {
         var rows: [(String, () -> Void)] = [
             ("Android TV on", { add(Step(.stickOn)) }),
             ("Android TV off", { add(Step(.stickOff)) }),
-            ("TV on (Wake-on-LAN)", { add(Step(.tvWake)) }),
+            ("TV on", { add(Step(.tvWake)) }),
+            ("TV off", { add(Step(.tvOff)) }),
+            ("TV input…", { pick = .tvInput }),
         ]
+        for k in actionTvKeys {
+            let code = k.key.code
+            rows.append((k.title, { add(Step(.tvKey, key: code)) }))
+        }
         for k in actionIrKeys {
             let name = k.key.bridgeName
             rows.append((k.title, { add(Step(.ir, key: name)) }))
@@ -542,6 +588,13 @@ private struct ActionEditor: View {
             let key = o.key
             let name = o.room.isEmpty ? o.name : o.name + " · " + o.room
             return (name, { add(Step(kind, output: key)) })
+        }
+    }
+
+    private func inputRows() -> [(String, () -> Void)] {
+        tvSources.map { source in
+            let id = source.id, label = source.label
+            return (label, { add(Step(.tvInput, key: id, name: label)) })
         }
     }
 

@@ -62,6 +62,8 @@ fun MenuScreen(vm: HomeViewModel) {
     val switches = switchesSummary(vm, p)
     // The paired stick (tv-remote's view model, shared with the Android TV page).
     val tvPaired = viewModel<RemoteViewModel>().paired.collectAsStateWithLifecycle().value?.name
+    val hisense = viewModel<TvViewModel>()
+    val hisenseReady = hisense.pairedFlow.collectAsStateWithLifecycle().value && hisense.certificate.collectAsStateWithLifecycle().value != null
     val bridge = (if (vm.irBridge.isBlank()) "IR Bridge not set up yet" else "Through the IR Bridge") to p.dim
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -105,7 +107,8 @@ fun MenuScreen(vm: HomeViewModel) {
                     val section = runCatching { Section.valueOf(id) }.getOrNull() ?: return@forEachIndexed
                     val (line, color) = when (section) {
                         Section.SWITCHES -> switches
-                        Section.AMP, Section.TV_IR, Section.HDMI -> bridge
+                        Section.AMP, Section.HDMI -> bridge
+                        Section.TV_IR -> (if (hisenseReady) "Paired · over the network" else "Not set up yet") to p.dim
                         Section.TV -> (tvPaired?.let { "Paired with $it" } ?: "No stick paired yet") to p.dim
                         else -> "" to p.dim
                     }
