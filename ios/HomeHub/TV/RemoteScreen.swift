@@ -43,7 +43,7 @@ struct RemoteScreen: View {
                 }
                 AppRow(onAddApp: onAddApp)
                 SwipePager(count: PadPage.allCases.count, page: $page) { i in PageContent(entry: PadPage(rawValue: i) ?? .pad) }
-                PagerDots(count: PadPage.allCases.count, page: $page) { PadPage(rawValue: $0)?.label ?? "" }
+                PagerDots(count: PadPage.allCases.count, page: $page, flagColours: false) { PadPage(rawValue: $0)?.label ?? "" }
                 BottomControls(keyboardOpen: keyboard != nil, onKeyboard: toggleKeyboard, onSwitchToTv: onSwitchToTv)
                     .environment(\.swipeable, true)
             }
