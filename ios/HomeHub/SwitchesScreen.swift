@@ -144,7 +144,7 @@ private struct OutputCard: View {
         // Watts first: a long room name is cut off, never the reading.
         let detail = !o.reachable ? "No connection"
             : [o.status?.watts.map(formatWatts), showRoom && !o.room.isEmpty ? o.room : nil].compactMap { $0 }.joined(separator: " · ")
-        let iconShape = term.crt ? term.controlShape : KeyShape.round
+        let iconShape = term.square ? term.controlShape : KeyShape.round
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 OutputIconView(icon: o.icon, color: on ? term.primary : term.dim, size: 20)
@@ -204,7 +204,7 @@ struct OutputRow: View {
         // Breaks only between the parts, never inside one.
         let details = parts.map { $0.replacingOccurrences(of: " ", with: "\u{00A0}").replacingOccurrences(of: "-", with: "\u{2011}") }
             .joined(separator: " · ")
-        let iconShape = term.crt ? term.controlShape : KeyShape.round
+        let iconShape = term.square ? term.controlShape : KeyShape.round
         let label = stateLabel(o)
         return HStack(spacing: Dimens.gap) {
             OutputIconView(icon: o.icon, color: on ? term.primary : term.dim, size: 24)
@@ -224,7 +224,7 @@ struct OutputRow: View {
             .accessibilityAddTraits(onEdit == nil ? [] : .isButton)
             .accessibilityHint(onEdit == nil ? "" : "Name, room, icon and timers")
             KeyButton(description: "\(o.name): \(!known ? "state unknown" : on ? "on" : "off"). Tap to switch.", width: 84, height: Dimens.buttonHeight + 4,
-                      active: on, shape: term.crt ? nil : KeyShape(radius: 26), identifier: "switch-" + o.name, onClick: onToggle) { color in
+                      active: on, shape: term.square ? nil : KeyShape(radius: 26), identifier: "switch-" + o.name, onClick: onToggle) { color in
                 Text(term.crt ? label.uppercased() : label).font(term.font(term.crt ? 20 : 16, bold: !term.crt)).foregroundColor(color)
                     .textGlow(color, on: on && term.crt)
             }
@@ -242,7 +242,7 @@ private struct ConnectionProblem: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TText("⚠ Can't reach the devices", size: 16, bold: true, color: term.warn)
-            TText("Check the Wi-Fi, or the VPN when you are away. The app keeps trying every few seconds.", size: 13, color: term.dim)
+            TText("Check the Wi-Fi or VPN. Retrying every few seconds.", size: 13, color: term.dim)
                 .fixedSize(horizontal: false, vertical: true)
             TButton(kind: .outlined, action: onRetry) { Text("Try now") }
         }
@@ -299,7 +299,7 @@ private struct TimerSheet: View {
                         TimerBlock(title: "Auto-off", explanation: "Turns off this long after it was switched on", enabled: $autoOff, delay: $offDelay)
                         Divider().background(term.border)
                         TimerBlock(title: "Auto-on", explanation: "Turns on this long after it was switched off", enabled: $autoOn, delay: $onDelay)
-                        TText("Saved on the device: works without this app and without internet.", size: 12, color: term.dim)
+                        TText("Saved on the device; runs without the app.", size: 12, color: term.dim)
                     }
                     HStack(spacing: Dimens.gap) {
                         TButton(kind: .outlined, action: onDismiss) { Text("Cancel").frame(maxWidth: .infinity, minHeight: 44) }
@@ -314,8 +314,8 @@ private struct TimerSheet: View {
                 .padding(20).padding(.bottom, 20)
             }
             .frame(maxHeight: 640)
-            .background(KeyShape(radius: term.crt ? 0 : 24).fill(term.surface).ignoresSafeArea())
-            .overlay(KeyShape(radius: term.crt ? 0 : 24).strokeBorder(term.paneBorder, lineWidth: term.borderWidth).ignoresSafeArea())
+            .background(KeyShape(radius: term.square ? 0 : 24).fill(term.surface).ignoresSafeArea())
+            .overlay(KeyShape(radius: term.square ? 0 : 24).strokeBorder(term.paneBorder, lineWidth: term.borderWidth).ignoresSafeArea())
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
             .accessibilityAction(.escape, onDismiss)

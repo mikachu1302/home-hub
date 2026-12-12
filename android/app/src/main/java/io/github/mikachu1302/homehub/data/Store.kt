@@ -5,6 +5,10 @@ import androidx.core.content.edit
 import io.github.mikachu1302.homehub.core.DeviceJson
 import io.github.mikachu1302.homehub.core.Household
 import io.github.mikachu1302.homehub.core.Appearance
+import io.github.mikachu1302.homehub.core.Backdrop
+import io.github.mikachu1302.homehub.core.Corners
+import io.github.mikachu1302.homehub.core.KeySize
+import io.github.mikachu1302.homehub.core.TextSize
 import io.github.mikachu1302.homehub.core.CustomPage
 import io.github.mikachu1302.homehub.core.PagesJson
 import io.github.mikachu1302.homehub.core.SwitchLayout
@@ -48,6 +52,10 @@ object SettingKeys {
     const val STYLE = "style"
     const val PALETTE = "palette"
     const val SCANLINES = "scanlines"
+    const val CORNERS = "corners"
+    const val BACKDROP = "backdrop"
+    const val KEY_SIZE = "key_size"
+    const val TEXT_SIZE = "text_size"
     const val PAGES = "pages"
     const val SWITCH_LAYOUT = "switch_layout"
     const val LAST_PAGE = "last_page"
@@ -68,7 +76,7 @@ object SettingKeys {
 
     val HOUSEHOLD = setOf(DEVICES, OUTPUT_ORDER, ROOM_ORDER, IR_BRIDGE, TV_AUDIO)
     val PREFERENCES = setOf(
-        SWITCH_VIEW, MENU_ORDER, MENU_NAMES, STYLE, PALETTE, SCANLINES, PAGES, SWITCH_LAYOUT,
+        SWITCH_VIEW, MENU_ORDER, MENU_NAMES, STYLE, PALETTE, SCANLINES, CORNERS, BACKDROP, KEY_SIZE, TEXT_SIZE, PAGES, SWITCH_LAYOUT,
         TV_APPS, TV_HAPTICS, TV_SMOOTH_PRESS, TV_KEEP_AWAKE, TV_THEATER, TV_VOLUME,
     )
     val STATE = setOf(LAST_SECTION, BACK_HINT, LAST_PAGE, TV_PAIRED, TV_ACTIVE)
@@ -150,12 +158,20 @@ class Store(context: Context) {
                 style = UiStyle.entries.firstOrNull { it.name == prefs.getString(SettingKeys.STYLE, null) } ?: d.style,
                 palette = prefs.getString(SettingKeys.PALETTE, null) ?: d.palette,
                 scanlines = prefs.getBoolean(SettingKeys.SCANLINES, d.scanlines),
+                corners = Corners.byId(prefs.getString(SettingKeys.CORNERS, null)),
+                backdrop = Backdrop.byId(prefs.getString(SettingKeys.BACKDROP, null)),
+                keySize = KeySize.byId(prefs.getString(SettingKeys.KEY_SIZE, null)),
+                textSize = TextSize.byId(prefs.getString(SettingKeys.TEXT_SIZE, null)),
             )
         }
         set(value) = prefs.edit {
             putString(SettingKeys.STYLE, value.style.name)
             putString(SettingKeys.PALETTE, value.palette)
             putBoolean(SettingKeys.SCANLINES, value.scanlines)
+            putString(SettingKeys.CORNERS, value.corners.id)
+            putString(SettingKeys.BACKDROP, value.backdrop.id)
+            putString(SettingKeys.KEY_SIZE, value.keySize.id)
+            putString(SettingKeys.TEXT_SIZE, value.textSize.id)
         }
 
     var switchLayout: SwitchLayout

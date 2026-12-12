@@ -388,7 +388,7 @@ final class HomeModel: ObservableObject {
             devices = mergeDevices(devices, found)
             store.devices = devices
             message = found.isEmpty
-                ? "No Shelly found. Are you on the home Wi-Fi? Is local network access on (Settings > Home Hub)?"
+                ? "No Shelly found. On the home Wi-Fi, with local network access on?"
                 : "Found \(found.count) Shelly devices"
             await refresh(withConfig: true)
         }
@@ -487,7 +487,7 @@ final class HomeModel: ObservableObject {
             } catch is NotLanError {
                 bridgeCheck = (false, "\(address) is not an address on your home network.")
             } catch {
-                bridgeCheck = (false, "Can't reach the bridge at \(address). Is it plugged in and on the Wi-Fi? Away from home, is the VPN on?")
+                bridgeCheck = (false, "Can't reach the bridge at \(address). Wi-Fi or VPN on?")
             }
         }
     }

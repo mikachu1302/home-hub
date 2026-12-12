@@ -38,7 +38,8 @@ struct ContentView: View {
     @State private var toastTask: Task<Void, Never>?
 
     private var term: TermTheme {
-        TermTheme(style: vm.appearance.style, palette: Palette.byId(vm.appearance.palette), scanlines: vm.appearance.scanlines)
+        TermTheme(style: vm.appearance.style, palette: Palette.byId(vm.appearance.palette), scanlines: vm.appearance.scanlines, corners: vm.appearance.corners,
+                  backdrop: vm.appearance.backdrop, keyScale: CGFloat(vm.appearance.keySize.scale), textScale: CGFloat(vm.appearance.textSize.scale))
     }
 
     private var control: Bool { [.amp, .tv, .tvIr, .hdmi, .page].contains(vm.section) }

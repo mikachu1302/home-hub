@@ -102,7 +102,7 @@ struct AppTile: View {
     var current = false
 
     var body: some View {
-        let shape = term.crt ? KeyShape.square : KeyShape(radius: size * 0.3)
+        let shape = term.square ? KeyShape.square : KeyShape(radius: size * 0.3)
         ZStack {
             if let logo = appLogos[name] {
                 let color: Color = term.crt

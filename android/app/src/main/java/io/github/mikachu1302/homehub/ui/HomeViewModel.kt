@@ -488,7 +488,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             } catch (_: NotLanException) {
                 false to "$address is not an address on your home network."
             } catch (_: Exception) {
-                false to "Can't reach the bridge at $address. Is it plugged in and on the Wi-Fi? Away from home, is the VPN on?"
+                false to "Can't reach the bridge at $address. Wi-Fi or VPN on?"
             } finally {
                 checkingBridge = false
             }

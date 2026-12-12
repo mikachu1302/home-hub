@@ -41,17 +41,20 @@ struct ConnectWhileVisible: ViewModifier {
     @EnvironmentObject private var vm: RemoteViewModel
     @Environment(\.scenePhase) private var phase
     var enabled = true
+    /// The menu: shows the status only (no volume polling, no looking for a new address).
+    var statusOnly = false
+    @State private var id = UUID()
 
     func body(content: Content) -> some View {
         content
-            .onAppear { if enabled && phase == .active { vm.onForeground() } }
-            .onDisappear { if enabled { vm.onBackground() } }
+            .onAppear { if enabled { vm.pageShown(id, appActive: phase == .active, statusOnly: statusOnly) } }
+            .onDisappear { vm.pageHidden(id) }
             .onChange(of: enabled) { on in
-                if on && phase == .active { vm.onForeground() } else if !on { vm.onBackground() }
+                if on { vm.pageShown(id, appActive: phase == .active, statusOnly: statusOnly) } else { vm.pageHidden(id) }
             }
             .onChange(of: phase) { p in
                 guard enabled else { return }
-                if p == .active { vm.onForeground() } else if p == .background { vm.onBackground() }
+                if p == .active { vm.pageShown(id, appActive: true, statusOnly: statusOnly) } else if p == .background { vm.onBackground() }
             }
     }
 }
@@ -91,7 +94,7 @@ struct FindTvScreen: View {
             if searching || adding || Demo.tvScreen == "find" {
                 results
             } else {
-                BodyText(text: "Make sure the TV is on and on the same Wi-Fi, then look for it.")
+                BodyText(text: "The TV must be on, on the same Wi-Fi.")
                 TButton(action: { searching = true }) { Text("Find TVs").frame(maxWidth: .infinity, minHeight: 48) }
                     .accessibilityIdentifier("find-tvs")
             }
@@ -103,7 +106,7 @@ struct FindTvScreen: View {
     private var results: some View {
         VStack(alignment: .leading, spacing: 16) {
             if found.isEmpty {
-                BodyText(text: "Searching on the Wi-Fi… Make sure the TV is on and on the same network.")
+                BodyText(text: "Searching… The TV must be on, on the same Wi-Fi.")
                 BodyText(text: "If nothing shows up: Settings > Home Hub > Local Network must be on.", color: term.dim)
             } else {
                 BodyText(text: "Tap your TV to pair:")

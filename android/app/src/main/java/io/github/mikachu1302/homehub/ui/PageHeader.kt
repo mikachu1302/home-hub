@@ -42,7 +42,7 @@ fun BackKey(onBack: () -> Unit) {
     val term = LocalTerm.current
     RemoteButton(
         "Back to the menu", Modifier.size(if (term.crt) 40.dp else 38.dp),
-        shape = if (term.crt) null else CircleShape, onClick = onBack,
+        shape = if (term.square) null else CircleShape, onClick = onBack,
     ) { Glyph("arrow-left", it, Modifier.size(18.dp), strokeWidth = 2.4f) }
 }
 
@@ -69,7 +69,7 @@ fun PageHeader(
     val row = if (term.crt) {
         Modifier.fillMaxWidth().heightIn(min = HeaderKeySize)
     } else {
-        Modifier.fillMaxWidth().pane(RoundedCornerShape(20.dp)).padding(12.dp)
+        Modifier.fillMaxWidth().pane(cornered(RoundedCornerShape(20.dp))).padding(12.dp)
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     val back = LocalBack.current
@@ -84,7 +84,7 @@ fun PageHeader(
                     "> " + title.uppercase(), color = p.primary, fontSize = 18.sp, style = glowStyle(p.primary),
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
                 )
-                if (status != null) {
+                if (!status.isNullOrBlank()) {
                     Text(
                         status.uppercase(), color = color, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -95,7 +95,7 @@ fun PageHeader(
                     title, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
                 )
-                if (status != null) {
+                if (!status.isNullOrBlank()) {
                     StatusChip(status, color, Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite })
                 }
             }
@@ -112,8 +112,8 @@ fun PageHeader(
 fun StatusChip(text: String, color: Color, modifier: Modifier = Modifier) {
     Row(
         modifier
-            .background(color.copy(alpha = 0.12f), CircleShape)
-            .border(1.dp, color.copy(alpha = 0.5f), CircleShape)
+            .background(color.copy(alpha = 0.12f), cornered(CircleShape))
+            .border(1.dp, color.copy(alpha = 0.5f), cornered(CircleShape))
             .padding(horizontal = 9.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -127,7 +127,7 @@ fun StatusChip(text: String, color: Color, modifier: Modifier = Modifier) {
 fun HeaderKey(description: String, crtText: String, glyph: String, enabled: Boolean = true, onPress: (() -> Unit)? = null, onClick: (() -> Unit)? = null) {
     val term = LocalTerm.current
     RemoteButton(
-        description, Modifier.size(HeaderKeySize), enabled = enabled, shape = if (term.crt) null else CircleShape,
+        description, Modifier.size(HeaderKeySize), enabled = enabled, shape = if (term.square) null else CircleShape,
         onPress = onPress?.let { f -> { _: Boolean -> f() } }, onClick = onClick,
     ) {
         if (term.crt) Text(crtText, color = it, fontSize = 13.sp, maxLines = 1) else Glyph(glyph, it, Modifier.size(22.dp))
@@ -140,7 +140,7 @@ fun HeaderTextKey(description: String, text: String, onClick: () -> Unit) {
     val term = LocalTerm.current
     RemoteButton(
         description, Modifier.height(HeaderKeySize).widthIn(min = HeaderKeySize),
-        shape = if (term.crt) null else CircleShape, onClick = onClick,
+        shape = if (term.square) null else CircleShape, onClick = onClick,
     ) {
         Text(
             if (term.crt) text.uppercase() else text, color = it, fontSize = 13.sp,

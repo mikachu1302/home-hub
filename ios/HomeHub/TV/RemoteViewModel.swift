@@ -96,11 +96,28 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
         if visible { onForeground() }
     }
 
+    /// The pages that show the stick right now, each with whether it only shows the status (the menu). A set, not a
+    /// flag: when one page replaces another, SwiftUI may show the new one before the old one is gone.
+    private var pages: [UUID: Bool] = [:]
+    /// The menu only shows the stick's status: no UPnP polling and no looking for a new address (AGENTS.md, discovery).
+    private var statusOnly = false
+
+    func pageShown(_ id: UUID, appActive: Bool, statusOnly: Bool) {
+        pages[id] = statusOnly
+        if appActive { onForeground(statusOnly: pages.values.allSatisfy { $0 }) }
+    }
+
+    func pageHidden(_ id: UUID) {
+        guard pages.removeValue(forKey: id) != nil else { return }
+        if pages.isEmpty { onBackground() } else { onForeground(statusOnly: pages.values.allSatisfy { $0 }) }
+    }
+
     /// A page with the remote is visible: keep a connection to the paired TV, reconnecting when it drops.
-    func onForeground() {
+    func onForeground(statusOnly: Bool = false) {
         guard !demo else { return }
         visible = true
-        startAudio()
+        self.statusOnly = statusOnly
+        if !statusOnly { startAudio() }
         guard loop == nil, paired != nil else { return }
         loop = Task { [self] in await connectionLoop() }
     }
@@ -143,7 +160,7 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
                 return
             } catch {
                 failures += 1
-                if failures % 2 == 0 { await rediscover(tv) } // the TV's address may have changed
+                if failures % 2 == 0 && !statusOnly { await rediscover(tv) } // the TV's address may have changed
             }
             if Task.isCancelled { return }
             connection = nil

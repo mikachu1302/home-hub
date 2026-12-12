@@ -118,6 +118,12 @@ jobs:
           shot tv-standby-glass         -demoStyle glass -demoSection TV_IR -demoHisense standby
           shot tv-pairing-glass         -demoStyle glass -demoSection TV_IR -demoHisense pairing
           shot tv-setup-crt             -demoStyle crt   -demoSection TV_IR -demoHisense setup
+          shot tv-glass-square          -demoStyle glass -demoCorners square -demoSection TV_IR
+          shot tv-crt-round             -demoStyle crt   -demoCorners round  -demoSection TV_IR
+          shot menu-glass-square        -demoStyle glass -demoCorners square
+          shot tv-glass-large-black     -demoStyle glass -demoSection TV_IR -demoKeySize large -demoBackdrop black
+          shot menu-glass-text-large    -demoStyle glass -demoTextSize large
+          shot menu-glass-text-small    -demoStyle glass -demoTextSize small
           shot hdmi-glass-pride         -demoStyle glass -demoPalette pride -demoSection HDMI
           shot hdmi-crt                 -demoStyle crt   -demoSection HDMI
           shot atv-glass                -demoStyle glass -demoSection TV

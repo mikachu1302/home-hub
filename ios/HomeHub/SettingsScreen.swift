@@ -14,7 +14,7 @@ struct BackButton: View {
         Button(action: action) {
             Glyph(name: "arrow-left", color: term.primary, size: 26, strokeWidth: 2.6)
                 .frame(width: 52, height: 52)
-                .pane(term.crt ? term.controlShape : .round)
+                .pane(term.square ? term.controlShape : .round)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -264,7 +264,7 @@ private struct DevicesPage: View {
         TButton(action: vm.discover) { Text(vm.discovering ? "Searching…" : "Find devices").frame(maxWidth: .infinity, minHeight: 44) }
             .disabled(vm.discovering)
             .accessibilityIdentifier("find-devices")
-        InfoText(text: "At home, on the Wi-Fi. Give devices fixed addresses in the router. The first time, iOS asks whether Home Hub may find devices on your network: allow it.")
+        InfoText(text: "Home Wi-Fi only. Allow local network access when iOS asks. Fixed addresses in the router keep them found.")
         if !vm.devices.isEmpty {
             SettingsSection(title: "Shelly · \(vm.devices.count) devices, \(vm.devices.reduce(0) { $0 + $1.channels }) outputs")
             SectionCard {
@@ -304,7 +304,7 @@ private struct BridgePage: View {
                 }
                 .disabled(vm.checkingBridge)
                 if let r = vm.bridgeCheck { CheckResult(ok: r.ok, text: r.text) }
-                InfoText(text: "User and password: web_username and web_password from its firmware. The password is stored in the iPhone's Keychain.")
+                InfoText(text: "From the firmware: web_username and web_password.")
                 HStack {
                     TButton(kind: .text, action: { editing = false }) { Text("Cancel") }
                     Spacer()
@@ -317,7 +317,7 @@ private struct BridgePage: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if vm.irBridge.isEmpty {
                         TText("Not set up", bold: true)
-                        InfoText(text: "Sends the IR codes for amplifier, TV and HDMI Switch.")
+                        InfoText(text: "Sends the IR codes for the amplifier and the HDMI Switch.")
                     } else {
                         TText(vm.irBridge, bold: true)
                         InfoText(text: vm.bridgeLogin.map { "Login: \($0.user)" } ?? "No login")
@@ -341,7 +341,41 @@ private struct BridgePage: View {
     }
 }
 
-/// Style (two cards), scanlines for the CRT style, the palettes, and the app icon (iOS asks before every change).
+/// A row of equal cards, one per choice, the selected one marked with a check (and spoken as selected).
+private struct ChoiceRow<T: Hashable>: View {
+    @Environment(\.term) private var term
+    let items: [T]
+    let selected: T
+    let label: KeyPath<T, String>
+    let identifier: (T) -> String
+    let onSelect: (T) -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            ForEach(items, id: \.self) { item in
+                let on = item == selected
+                let text = item[keyPath: label]
+                Button { onSelect(item) } label: {
+                    // The check sits under the label, so even the largest text has the whole width.
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(text).font(term.font(15, bold: true)).foregroundColor(on ? term.primary : term.text).lineLimit(1)
+                        ZStack { if on { Glyph(name: "check", color: term.primary, size: 18, strokeWidth: 3) } }.frame(height: 18)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .overlay(term.controlShape.strokeBorder(on ? term.primary : term.border, lineWidth: on ? 2 : 1))
+                    .contentShape(term.controlShape)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(text + (on ? ", selected" : ""))
+                .accessibilityIdentifier(identifier(item))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Style (two cards), scanlines for the CRT style, corners, background, key and text size, the palettes, and the app icon (iOS asks before every change).
 private struct LookPage: View {
     @EnvironmentObject private var vm: HomeModel
     @Environment(\.term) private var term
@@ -377,6 +411,24 @@ private struct LookPage: View {
                 }
             }
         }
+        SettingsSection(title: "Corners")
+        ChoiceRow(items: Corners.allCases, selected: look.corners, label: \.label, identifier: { "corners-" + $0.rawValue }) { c in
+            vm.updateAppearance { $0.corners = c }
+        }
+        InfoText(text: "Auto follows the style: square for Neon CRT, round for Glass.")
+        SettingsSection(title: "Background")
+        ChoiceRow(items: Backdrop.allCases, selected: look.backdrop, label: \.label, identifier: { "backdrop-" + $0.rawValue }) { b in
+            vm.updateAppearance { $0.backdrop = b }
+        }
+        InfoText(text: "Glow only shows in the Glass style. Black saves battery on OLED screens.")
+        SettingsSection(title: "Key size")
+        ChoiceRow(items: KeySize.allCases, selected: look.keySize, label: \.label, identifier: { "keysize-" + $0.rawValue }) { k in
+            vm.updateAppearance { $0.keySize = k }
+        }
+        SettingsSection(title: "Text size")
+        ChoiceRow(items: TextSize.allCases, selected: look.textSize, label: \.label, identifier: { "textsize-" + $0.rawValue }) { t in
+            vm.updateAppearance { $0.textSize = t }
+        }
         SettingsSection(title: "Colors")
         VStack(spacing: 10) {
             ForEach(Array(stride(from: 0, to: PaletteData.all.count, by: 2)), id: \.self) { start in
@@ -391,7 +443,7 @@ private struct LookPage: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
-        SettingsSection(title: "App icon", info: "One icon per palette. iOS asks for confirmation each time the icon changes, so it does not follow the colours by itself.")
+        SettingsSection(title: "App icon", info: "One icon per palette. iOS asks each time it changes, so it does not follow the colours.")
         let current = vm.appIcon.isEmpty ? "neon" : vm.appIcon
         VStack(spacing: 10) {
             ForEach(Array(stride(from: 0, to: PaletteData.all.count, by: 4)), id: \.self) { start in
@@ -469,7 +521,7 @@ private struct SharePage: View {
                 vm.offerImport(text)
             }
         }) { Text("Paste link").frame(maxWidth: .infinity, minHeight: 44) }
-        InfoText(text: "To take over another phone's setup: scan its QR code with the Camera app, or copy its link and tap \"Paste link\".")
+        InfoText(text: "Take over another phone's setup: scan its QR code with the Camera app, or copy its link and tap \"Paste link\".")
     }
 }
 
@@ -483,17 +535,17 @@ private struct RemoteSettingsPage: View {
         let s = vm.settings
         SettingsSection(title: "Keys and screen")
         SectionCard {
-            SwitchRow(title: "Haptic feedback", info: "A light vibration when a key is pressed, on every page.", isOn: s.haptics) { v in vm.updateSettings { $0.haptics = v } }
+            SwitchRow(title: "Haptic feedback", info: "Vibrate when a key is pressed.", isOn: s.haptics) { v in vm.updateSettings { $0.haptics = v } }
             SwitchRow(title: "Keep screen awake",
-                      info: "The screen stays on while a control page is open: Amplifier, TV, Android TV, HDMI Switch and your own pages.",
+                      info: "The screen stays on while a control page is open.",
                       isOn: s.keepAwake) { v in vm.updateSettings { $0.keepAwake = v } }
             SwitchRow(title: "Theater mode",
-                      info: "Dims the screen when a control page is left untouched, to save battery and reduce glare while watching.",
+                      info: "Dims a control page when it is left alone.",
                       isOn: s.theater) { v in vm.updateSettings { $0.theater = v } }
         }
         SettingsSection(title: "Android TV")
         SectionCard {
-            SwitchRow(title: "Smooth press", info: "Holding volume, channel or a direction on the stick acts like holding a key on a physical remote.",
+            SwitchRow(title: "Smooth press", info: "A held key repeats, like on a physical remote.",
                       isOn: s.smoothPress) { v in vm.updateSettings { $0.smoothPress = v } }
         }
     }
@@ -513,12 +565,8 @@ private struct TvSettingsPage: View {
     var body: some View {
         SettingsSection(
             title: "Volume and power",
-            info: "TVs with a UPnP media renderer (Hisense VIDAA has one) let apps read and set their volume over the network, so the volume keys "
-                + "control the TV itself and show its level. The first time, the TV asks on screen whether this phone may control it: allow it with "
-                + "the TV's remote. To switch the TV on from standby the app sends a Wake-on-LAN packet: turn that on in the TV's settings and "
-                + "enter the TV's MAC address here (six hex pairs; the TV lists it under network information). It works once the TV is fully in "
-                + "standby, a few minutes after switching it off. iOS only lets apps with a special Apple permission send broadcasts, so on an "
-                + "iPhone the packet goes to the TV's own address."
+            info: "Once paired below, the volume keys use the TV's own remote. Before that they use UPnP, where the TV asks on screen "
+                + "once. Wake-on-LAN needs the TV's MAC address and works from full standby, a few minutes after switching off."
         )
         SectionCard {
             let current = vm.audioTv
@@ -608,8 +656,7 @@ private struct TvRemoteSection: View {
     var body: some View {
         SettingsSection(
             title: "Remote control",
-            info: "The TV only accepts its remote protocol with Hisense's certificate, which is not part of this app. Import it "
-                + "from a PEM file (certificate and private key). It is stored encrypted on this phone and never shared. "
+            info: "Needs Hisense's client certificate: a PEM file with the certificate and its key. Stored encrypted, never shared. "
                 + "Then pair on the TV page."
         )
         SectionCard {
@@ -658,7 +705,7 @@ private struct TvRemoteSection: View {
 
     private var pairingRow: some View {
         HStack {
-            row("Pairing", tv.paired ? "This phone is paired with the TV" : "Not paired")
+            row("Pairing", tv.paired ? "Paired" : "Not paired")
             Spacer(minLength: 0)
             TButton(kind: .text, action: onPair) { Text(tv.paired ? "Pair again" : "Pair") }
                 .disabled(tv.certificate == nil)

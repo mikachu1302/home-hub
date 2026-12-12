@@ -180,7 +180,7 @@ private fun TvRemote(title: String, vm: TvViewModel, link: TvLink, wake: () -> U
                 val on = state.on == true
                 val label = "Power, " + when (state.on) { true -> "on"; false -> "standby"; null -> "state unknown" }
                 RemoteButton(
-                    label, Modifier.size(HeaderKeySize), shape = if (term.crt) null else CircleShape, active = on,
+                    label, Modifier.size(HeaderKeySize), shape = if (term.square) null else CircleShape, active = on,
                     onPress = {
                         if (!vm.press(VidaaKey.POWER)) {
                             message("TV not connected. Trying Wake-on-LAN instead.")
@@ -223,12 +223,12 @@ private fun TvRemote(title: String, vm: TvViewModel, link: TvLink, wake: () -> U
                             // Wake-on-LAN (tv-remote's "TV on"): a network packet, the one key that works while the
                             // TV is in deep standby and nothing answers.
                             RemoteButton(
-                                "Wake the TV (Wake-on-LAN)", Modifier.weight(1f).height(56.dp), look = Look.Primary,
-                                shape = if (term.crt) null else RoundedCornerShape(28.dp), onClick = wake,
+                                "Wake the TV (Wake-on-LAN)", Modifier.weight(1f).height(keyH(56.dp)), look = Look.Primary,
+                                shape = if (term.square) null else RoundedCornerShape(28.dp), onClick = wake,
                             ) {
                                 Text(if (term.crt) "WAKE" else "Wake", color = it, fontSize = if (term.crt) 13.sp else 15.sp, fontWeight = if (term.crt) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1)
                             }
-                            TvKey(VidaaKey.EXIT, vm, Modifier.weight(1f).height(56.dp), shape = if (term.crt) null else RoundedCornerShape(28.dp), description = "Exit the menu") {
+                            TvKey(VidaaKey.EXIT, vm, Modifier.weight(1f).height(keyH(56.dp)), shape = if (term.square) null else RoundedCornerShape(28.dp), description = "Exit the menu") {
                                 Text(if (term.crt) "EXIT" else "Exit", color = it, fontSize = if (term.crt) 13.sp else 15.sp, fontWeight = if (term.crt) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1)
                             }
                             val muted = state.muted == true
@@ -241,14 +241,14 @@ private fun TvRemote(title: String, vm: TvViewModel, link: TvLink, wake: () -> U
                         // Input in the rest of the row.
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             RemoteButton(
-                                "Switch to the Android TV page", Modifier.width(switchWidth).height(56.dp),
-                                shape = if (term.crt) null else RoundedCornerShape(28.dp), onClick = openAndroidTv,
+                                "Switch to the Android TV page", Modifier.width(switchWidth).height(keyH(56.dp)),
+                                shape = if (term.square) null else RoundedCornerShape(28.dp), onClick = openAndroidTv,
                             ) {
                                 Text("ATV", color = it, fontSize = if (term.crt) 13.sp else 15.sp, fontWeight = if (term.crt) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1)
                             }
                             TvKey(
-                                VidaaKey.INPUT, vm, Modifier.weight(1f).height(56.dp), look = Look.Primary,
-                                shape = if (term.crt) null else RoundedCornerShape(28.dp), description = "Input menu on the TV",
+                                VidaaKey.INPUT, vm, Modifier.weight(1f).height(keyH(56.dp)), look = Look.Primary,
+                                shape = if (term.square) null else RoundedCornerShape(28.dp), description = "Input menu on the TV",
                             ) { color ->
                                 Text(if (term.crt) "INPUT" else "Input", color = color, fontSize = 17.sp, fontWeight = if (term.crt) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1, style = glowIf(term.crt, color))
                             }
@@ -295,7 +295,7 @@ private fun TvHeader(title: String, link: TvLink, state: VidaaTvState, onRetry: 
             }
         } else {
             Row(
-                Modifier.fillMaxWidth().pane(RoundedCornerShape(20.dp)).padding(12.dp),
+                Modifier.fillMaxWidth().pane(cornered(RoundedCornerShape(20.dp))).padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 back?.let { BackKey(it) }
@@ -332,7 +332,7 @@ private fun TvKey(
     onPress = { if (!vm.press(key)) onUnsent?.invoke() }, content = content,
 )
 
-/** tv-remote's cluster key: a text key in the CRT style, a round icon key in the glass style. */
+/** tv-remote's cluster key: a text key in the CRT style, an icon key in the glass style (both as wide as the column). */
 @Composable
 private fun RowScope.TvClusterKey(
     key: VidaaKey, crtText: String, glyph: String, vm: TvViewModel,
@@ -340,14 +340,16 @@ private fun RowScope.TvClusterKey(
 ) {
     val term = LocalTerm.current
     if (term.crt) {
-        TvKey(key, vm, Modifier.weight(1f).height(56.dp), active = active, activeColor = activeColor, description = description, onUnsent = onUnsent) {
+        TvKey(key, vm, Modifier.weight(1f).height(keyH(56.dp)), active = active, activeColor = activeColor, description = description, onUnsent = onUnsent) {
             Text(crtText, color = it, fontSize = 13.sp, maxLines = 1, softWrap = false, style = glowIf(active, it))
         }
     } else {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            TvKey(key, vm, Modifier.size(56.dp), active = active, activeColor = activeColor, shape = CircleShape, description = description, onUnsent = onUnsent) {
-                Glyph(glyph, it, Modifier.size(24.dp))
-            }
+        // As wide as Wake and Exit: one size for every key of the cluster.
+        TvKey(
+            key, vm, Modifier.weight(1f).height(keyH(56.dp)), active = active, activeColor = activeColor,
+            shape = if (term.square) null else RoundedCornerShape(28.dp), description = description, onUnsent = onUnsent,
+        ) {
+            Glyph(glyph, it, Modifier.size(24.dp))
         }
     }
 }
@@ -375,25 +377,25 @@ private fun TvRocker(state: VidaaTvState, vm: TvViewModel) {
         else -> "VOL"
     }
     if (term.crt) {
-        Column(Modifier.width(72.dp).height(184.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
-            TvKey(VidaaKey.VOLUME_UP, vm, Modifier.fillMaxWidth().height(66.dp), repeat = true, look = Look.Primary) {
+        Column(Modifier.width(72.dp).height(keyH(184.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+            TvKey(VidaaKey.VOLUME_UP, vm, Modifier.fillMaxWidth().height(keyH(66.dp)), repeat = true, look = Look.Primary) {
                 Text("+", color = it, fontSize = 30.sp, fontWeight = FontWeight.Bold, style = glowStyle(it))
             }
             Text(title, color = term.palette.dim, fontSize = 12.sp, maxLines = 1)
-            TvKey(VidaaKey.VOLUME_DOWN, vm, Modifier.fillMaxWidth().height(66.dp), repeat = true, look = Look.Primary) {
+            TvKey(VidaaKey.VOLUME_DOWN, vm, Modifier.fillMaxWidth().height(keyH(66.dp)), repeat = true, look = Look.Primary) {
                 Text("−", color = it, fontSize = 30.sp, fontWeight = FontWeight.Bold, style = glowStyle(it))
             }
         }
     } else {
         Column(
-            Modifier.width(74.dp).height(188.dp).pane(RoundedCornerShape(37.dp)).padding(6.dp),
+            Modifier.width(74.dp).height(keyH(188.dp)).pane(cornered(RoundedCornerShape(37.dp))).padding(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            TvKey(VidaaKey.VOLUME_UP, vm, Modifier.size(60.dp), repeat = true, look = Look.Primary, shape = CircleShape) {
+            TvKey(VidaaKey.VOLUME_UP, vm, Modifier.size(60.dp), repeat = true, look = Look.Primary, shape = cornered(CircleShape)) {
                 Text("+", color = it, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             }
             Text(title, color = term.palette.dim, fontSize = 11.sp, maxLines = 1)
-            TvKey(VidaaKey.VOLUME_DOWN, vm, Modifier.size(60.dp), repeat = true, look = Look.Primary, shape = CircleShape) {
+            TvKey(VidaaKey.VOLUME_DOWN, vm, Modifier.size(60.dp), repeat = true, look = Look.Primary, shape = cornered(CircleShape)) {
                 Text("−", color = it, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -433,7 +435,7 @@ private fun InputKey(source: VidaaSource, inUse: Boolean, vm: TvViewModel, modif
     val named = !source.label.equals(plain, ignoreCase = true)
     RemoteButton(
         "Switch to ${source.label}" + (if (named) " ($plain)" else "") + if (inUse) ", in use" else "",
-        modifier, active = inUse, shape = if (term.crt) null else RoundedCornerShape(20.dp),
+        modifier, active = inUse, shape = if (term.square) null else RoundedCornerShape(20.dp),
         onPress = { vm.selectSource(source.id) },
     ) { color ->
         Column(Modifier.padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -477,7 +479,7 @@ fun TvBlock(kind: BlockKind, vm: TvViewModel, wake: () -> Boolean) {
         }
         BlockKind.TV_IR_VOLUME -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             @Composable
-            fun Key(key: VidaaKey, text: String) = TvKey(key, vm, Modifier.weight(1f).height(64.dp), repeat = true, look = Look.Primary, shape = if (term.crt) null else CircleShape) {
+            fun Key(key: VidaaKey, text: String) = TvKey(key, vm, Modifier.weight(1f).height(keyH(64.dp)), repeat = true, look = Look.Primary, shape = if (term.square) null else CircleShape) {
                 Text(text, color = it, fontSize = 30.sp, fontWeight = FontWeight.Bold, style = glowIf(term.crt, it))
             }
             Key(VidaaKey.VOLUME_DOWN, "−")

@@ -97,17 +97,17 @@ fun RemoteSettingsPage(vm: RemoteViewModel, onBack: () -> Unit) {
     TvSettingsFrame("Remote", onBack) {
         Section("Keys and screen")
         SectionCard {
-            SwitchRow("Haptic feedback", "A light vibration when a key is pressed, on every page.", settings.haptics) {
+            SwitchRow("Haptic feedback", "Vibrate when a key is pressed.", settings.haptics) {
                 vm.updateSettings { s -> s.copy(haptics = it) }
             }
             SwitchRow(
                 "Keep screen awake",
-                "The screen stays on while a control page is open: Amplifier, TV, Android TV, HDMI Switch and your own pages.",
+                "The screen stays on while a control page is open.",
                 settings.keepAwake,
             ) { vm.updateSettings { s -> s.copy(keepAwake = it) } }
             SwitchRow(
                 "Theater mode",
-                "Dims the screen when a control page is left untouched, to save battery and reduce glare while watching.",
+                "Dims a control page when it is left alone.",
                 settings.theater,
             ) { vm.updateSettings { s -> s.copy(theater = it) } }
         }
@@ -115,7 +115,7 @@ fun RemoteSettingsPage(vm: RemoteViewModel, onBack: () -> Unit) {
         SectionCard {
             SwitchRow(
                 "Smooth press",
-                "Holding volume, channel or a direction on the stick acts like holding a key on a physical remote.",
+                "A held key repeats, like on a physical remote.",
                 settings.smoothPress,
             ) { vm.updateSettings { s -> s.copy(smoothPress = it) } }
         }
@@ -189,8 +189,7 @@ private fun TvRemoteSection(tv: TvViewModel, onPair: () -> Unit) {
     }
     Section(
         "Remote control",
-        "The TV only accepts its remote protocol with Hisense's certificate, which is not part of this app. Import it " +
-            "from a PEM file (certificate and private key). It is stored encrypted on this phone and never shared. " +
+        "Needs Hisense's client certificate: a PEM file with the certificate and its key. Stored encrypted, never shared. " +
             "Then pair on the TV page.",
     )
     SectionCard {
@@ -206,7 +205,7 @@ private fun TvRemoteSection(tv: TvViewModel, onPair: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Pairing", fontWeight = FontWeight.Medium)
-                Text(if (paired) "This phone is paired with the TV" else "Not paired", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (paired) "Paired" else "Not paired", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TTextButton(onClick = onPair, enabled = certificate != null) { Text(if (paired) "Pair again" else "Pair") }
             if (paired) TTextButton(onClick = tv::forget) { Text("Forget") }
@@ -261,12 +260,8 @@ private fun TvVolumeSection(settings: RemoteSettings, vm: RemoteViewModel, remot
     }
     Section(
         "Volume and power",
-        "TVs with a UPnP media renderer (Hisense VIDAA has one) let apps read and set their volume over the network, " +
-            "so the volume keys control the TV itself and show its level. The first time, the TV asks on screen whether " +
-            "this phone may control it: allow it with the TV's remote. To switch the TV on from standby the app sends " +
-            "a Wake-on-LAN packet: turn that on in the TV's settings and enter the TV's MAC address here (a network " +
-            "address of six hex pairs; the TV lists it under network information). It works once the TV is fully in " +
-            "standby, a few minutes after switching it off (right after, the TV only blanks its screen and ignores it).",
+        "Once paired below, the volume keys use the TV's own remote. Before that they use UPnP, where the TV asks on screen " +
+            "once. Wake-on-LAN needs the TV's MAC address and works from full standby, a few minutes after switching off.",
     )
     SectionCard {
         val current = tv
@@ -492,7 +487,7 @@ fun AppShortcutsScreen(vm: RemoteViewModel, onBack: () -> Unit) {
             title = { Text("Add by link or package") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("A web link, or a package name like com.netflix.ninja (opens its Play Store page: press OK on Open).", fontSize = 13.sp)
+                    Text("A web link or a package name, like com.netflix.ninja.", fontSize = 13.sp)
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                     OutlinedTextField(link, { link = it.trim() }, label = { Text("Package name or link") }, singleLine = true)
                 }
@@ -622,7 +617,7 @@ private fun CatalogRow(app: AppShortcut, subtitle: String?, onAdd: () -> Unit) {
 @Composable
 private fun BackButton(onClick: () -> Unit) {
     val term = LocalTerm.current
-    val shape = if (term.crt) term.controlShape else CircleShape
+    val shape = if (term.square) term.controlShape else CircleShape
     Box(
         Modifier
             .size(52.dp)

@@ -6,7 +6,7 @@ without being redesigned. Its rules (tv-remote `AGENTS.md`, "Two styles, one lay
 ## Rules
 
 - **Two styles, one layout.** *Neon CRT*: square keys, glow, scanlines, text labels, VT323. *Glass*: round keys,
-  soft glow, a circular dial, icons, Fira Code. The user picks style, palette and scanlines in Settings → Look (a preference, shared on request: docs/SHARING.md).
+  soft glow, a circular dial, icons, Fira Code. The user picks style, palette, scanlines, corners (Auto follows the style; Round or Square overrides it for keys, panes and chips; the glass dial stays a circle), background (Glow, Plain or Black), key size (the height of the keys on the remote pages and blocks: ×0.88, ×1, ×1.14) and text size (all text ×0.9, ×1, ×1.15) in Settings → Look (a preference, shared on request: docs/SHARING.md).
 - **Everything reads `LocalTerm`** (style + palette) or the Material colour scheme made from it, never a hard-coded
   colour. CRT text is scaled up through the density's font scale (VT323 is drawn small), so sizes are plain `sp`.
 - **Palette roles:** `primary` = alive (an output that is on, a successful send, + and −), `action` = the action
@@ -30,7 +30,7 @@ tv-remote's PWR key (tried below the header and at the bottom: both felt wrong).
 
 | Page | Built from |
 |---|---|
-| Menu | one pane per section with its status line (alive colour when something is on, warn when nothing answers); glass adds an icon |
+| Menu | one pane per section with its status line, only where there is something real to say (alive colour when something is on, warn when nothing answers), otherwise no line: Switches ("2 of 5 on · 40 W"), TV and Android TV (what the TV reports while the menu is open: "On · Console · Vol 18", "Standby", "Not reachable"; the menu connects to them for that, sends nothing and polls no volume), custom pages (their blocks); Amplifier and HDMI Switch have none (the IR bridge reports nothing); glass adds an icon |
 | Switches | one pane per output; an output that is on glows in `primary`, the On/Off key is tv-remote's key with `active`. "Grid" (a preference) shows compact cards two to a row: tap the card to switch (on release), hold it for name, room, icon and timers |
 | Amplifier | header with Power; one centered group: tv-remote's VOL rocker with Mute below it, and beside it on the right the input as an upright rocker of the same total height (up = next, down = previous) |
 | Android TV | tv-remote's screens as they are (its header with the TV switcher and status chips, without the "tv on/off" chip so the open app fits in the row (the power key still glows while the stick is on), the connection as a link icon (glass; CRT keeps its text line), chips on one line that never wraps, app row, the swipeable pad / number pad / more keys, the bottom cluster, keyboard bar, find and pair: with the page header and its back key, the search starts on "Find TVs" or "Add a TV"), without its settings key. tv-remote's settings are split by what they belong to (2026-11-17): Settings > Remote (haptics for every key; keep-awake and theater mode on every control page; smooth press for the stick), Settings > TV (the TV's network volume and Wake-on-LAN MAC), Settings > Android TV (paired sticks, app shortcuts). The app row's "+" opens the app shortcuts, and back returns to the Android TV page |

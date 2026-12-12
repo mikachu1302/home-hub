@@ -107,7 +107,8 @@ public enum SetupShare {
         if let p = s.preferences {
             var prefs: [String: Any] = [
                 "switchView": p.switchView.rawValue, "menuOrder": p.menuOrder, "menuNames": p.menuNames,
-                "style": p.appearance.style.rawValue, "palette": p.appearance.palette, "scanlines": p.appearance.scanlines,
+                "style": p.appearance.style.rawValue, "palette": p.appearance.palette, "scanlines": p.appearance.scanlines, "corners": p.appearance.corners.rawValue,
+                "backdrop": p.appearance.backdrop.rawValue, "keySize": p.appearance.keySize.rawValue, "textSize": p.appearance.textSize.rawValue,
                 "pages": PagesJson.toJson(p.pages ?? []), "switchLayout": p.switchLayout.rawValue,
             ]
             if let r = p.remote {
@@ -151,7 +152,11 @@ public enum SetupShare {
                 menuNames: names,
                 appearance: Appearance(style: UiStyle(rawValue: p.optString("style")) ?? d.style,
                                        palette: trimmed(palette).isEmpty ? d.palette : palette,
-                                       scanlines: p.optBool("scanlines", d.scanlines)),
+                                       scanlines: p.optBool("scanlines", d.scanlines),
+                                       corners: Corners.byId(p.optString("corners")),
+                                       backdrop: Backdrop.byId(p.optString("backdrop")),
+                                       keySize: KeySize.byId(p.optString("keySize")),
+                                       textSize: TextSize.byId(p.optString("textSize"))),
                 pages: p.has("pages") ? PagesJson.fromJson(p.optArray("pages")) : nil,
                 switchLayout: SwitchLayout(rawValue: p.optString("switchLayout")) ?? .list,
                 remote: p.optObject("remote").map { r in

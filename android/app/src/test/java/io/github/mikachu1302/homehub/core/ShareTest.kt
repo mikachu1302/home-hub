@@ -43,6 +43,10 @@ class ShareTest {
                             p.optString("style").takeIf { it.isNotEmpty() }?.let { UiStyle.valueOf(it) } ?: Appearance().style,
                             p.optString("palette").ifEmpty { Appearance().palette },
                             p.optBoolean("scanlines", Appearance().scanlines),
+                            Corners.byId(p.optString("corners")),
+                            Backdrop.byId(p.optString("backdrop")),
+                            KeySize.byId(p.optString("keySize")),
+                            TextSize.byId(p.optString("textSize")),
                         ),
                         if (p.has("pages")) PagesJson.fromJson(p.optJSONArray("pages")) else null,
                         p.optString("switchLayout").takeIf { it.isNotEmpty() }?.let { SwitchLayout.valueOf(it) } ?: SwitchLayout.LIST,
@@ -70,7 +74,7 @@ class ShareTest {
     @Test
     fun roundTrip() {
         val h = Household(listOf(lamp, ceiling), listOf(outputKey(ceiling.id, 0), outputKey(lamp.id, 1)), listOf("Aisle"))
-        val setup = SharedSetup(h, Preferences(SwitchView.ALL, listOf("TV", "SWITCHES"), mapOf("SWITCHES" to "Lights"), Appearance(UiStyle.Glass, "nord", false), listOf(CustomPage("k3", "Movie night", listOf(PageSection(listOf(Block(BlockKind.HDMI))), PageSection(listOf(Block(BlockKind.SWITCH, "shellyplus1pm-112233445566/0")))))), SwitchLayout.GRID))
+        val setup = SharedSetup(h, Preferences(SwitchView.ALL, listOf("TV", "SWITCHES"), mapOf("SWITCHES" to "Lights"), Appearance(UiStyle.Glass, "nord", false, Corners.Square, Backdrop.Black, KeySize.Large, TextSize.Small), listOf(CustomPage("k3", "Movie night", listOf(PageSection(listOf(Block(BlockKind.HDMI))), PageSection(listOf(Block(BlockKind.SWITCH, "shellyplus1pm-112233445566/0")))))), SwitchLayout.GRID))
         val link = SetupShare.toLink(setup)
         assertTrue(link.startsWith(SetupShare.LINK_PREFIX))
         assertEquals(setup, SetupShare.fromLink(link))

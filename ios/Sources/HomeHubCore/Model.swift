@@ -44,14 +44,74 @@ public enum UiStyle: String, CaseIterable {
     public var blurb: String { self == .crt ? "Square, glowing, scanlines" : "Round, soft, dial" }
 }
 
+/// The corners of keys, panes and chips. `auto` follows the style (square for Neon CRT, round for Glass). Raw values
+/// are stored and shared (`prefs.corners`).
+public enum Corners: String, CaseIterable {
+    case auto, round, square
+    public var label: String {
+        switch self {
+        case .auto: return "Auto"
+        case .round: return "Round"
+        case .square: return "Square"
+        }
+    }
+    /// Unknown or missing → `auto`.
+    public static func byId(_ id: String?) -> Corners { id.flatMap(Corners.init(rawValue:)) ?? .auto }
+}
+
+/// The screen behind the pages: the style's own soft colour glows, the palette's flat colour, or black (OLED). Raw values
+/// are stored and shared (`prefs.backdrop`).
+public enum Backdrop: String, CaseIterable {
+    case glow, plain, black
+    public var label: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    /// Unknown or missing → `glow`.
+    public static func byId(_ id: String?) -> Backdrop { id.flatMap(Backdrop.init(rawValue:)) ?? .glow }
+}
+
+/// How tall the keys are: `scale` times the usual height (`prefs.keySize`).
+public enum KeySize: String, CaseIterable {
+    case small, normal, large
+    public var label: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    public var scale: Double {
+        switch self {
+        case .small: return 0.88
+        case .normal: return 1
+        case .large: return 1.14
+        }
+    }
+    /// Unknown or missing → `normal`.
+    public static func byId(_ id: String?) -> KeySize { id.flatMap(KeySize.init(rawValue:)) ?? .normal }
+}
+
+/// The size of all text in the app: `scale` times the usual size (`prefs.textSize`).
+public enum TextSize: String, CaseIterable {
+    case small, normal, large
+    public var label: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    public var scale: Double {
+        switch self {
+        case .small: return 0.9
+        case .normal: return 1
+        case .large: return 1.15
+        }
+    }
+    /// Unknown or missing → `normal`.
+    public static func byId(_ id: String?) -> TextSize { id.flatMap(TextSize.init(rawValue:)) ?? .normal }
+}
+
 /// Look and colours, a preference. [palette] is a palette id; an unknown one shows the default.
 public struct Appearance: Equatable {
     public var style: UiStyle = .crt
     public var palette = "neon"
     /// Scanlines over the CRT style.
     public var scanlines = true
-    public init(style: UiStyle = .crt, palette: String = "neon", scanlines: Bool = true) {
-        self.style = style; self.palette = palette; self.scanlines = scanlines
+    public var corners: Corners = .auto
+    public var backdrop: Backdrop = .glow
+    public var keySize: KeySize = .normal
+    public var textSize: TextSize = .normal
+    public init(style: UiStyle = .crt, palette: String = "neon", scanlines: Bool = true, corners: Corners = .auto,
+                backdrop: Backdrop = .glow, keySize: KeySize = .normal, textSize: TextSize = .normal) {
+        self.style = style; self.palette = palette; self.scanlines = scanlines; self.corners = corners
+        self.backdrop = backdrop; self.keySize = keySize; self.textSize = textSize
     }
 }
 

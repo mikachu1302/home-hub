@@ -131,8 +131,8 @@ struct StatusChipView: View {
             // Home Hub: the connection as an icon in a small round badge; the words stay for VoiceOver.
             Glyph(name: glyph, color: chip.color, size: 13, strokeWidth: 2.4)
                 .frame(width: 22, height: 22)
-                .background(Circle().fill(chip.color.opacity(0.12)))
-                .overlay(Circle().strokeBorder(chip.color.opacity(0.5), lineWidth: 1))
+                .background(term.cornered(.round).fill(chip.color.opacity(0.12)))
+                .overlay(term.cornered(.round).strokeBorder(chip.color.opacity(0.5), lineWidth: 1))
                 .accessibilityElement()
                 .accessibilityLabel(chip.text)
         } else {
@@ -440,13 +440,13 @@ struct BottomControls: View {
             }
             Rocker(title: "CH", upLabel: "Channel up", upKey: Key.channelUp, downLabel: "Channel down", downKey: Key.channelDown)
         }
-        .frame(height: term.crt ? 184 : 188)
+        .frame(height: term.key(term.crt ? 184 : 188))
     }
 }
 
 extension BottomControls {
     fileprivate func playPause(_ width: CGFloat) -> some View {
-        RemoteButton("Play or pause", key: Key.playPause, width: width, height: 56, look: .primary, shape: term.crt ? nil : KeyShape(radius: 28)) { color in
+        RemoteButton("Play or pause", key: Key.playPause, width: width, height: term.key(56), look: .primary, shape: term.square ? nil : KeyShape(radius: 28)) { color in
             if term.crt { CrtText("PLAY/PAUSE", size: 15, color: color, glow: true) } else { Glyph(name: "play", color: color, size: 26) }
         }
     }
@@ -467,7 +467,7 @@ struct ClusterKey: View {
 
     var body: some View {
         if term.crt {
-            RemoteButton(description, key: key, height: 56, active: active, activeColor: activeColor, onClick: onClick, onDown: onDown, onUp: onUp) { color in
+            RemoteButton(description, key: key, height: term.key(56), active: active, activeColor: activeColor, onClick: onClick, onDown: onDown, onUp: onUp) { color in
                 CrtText(label, size: 13, color: color, glow: active)
             }
         } else {
@@ -490,9 +490,9 @@ struct Rocker: View {
     let downKey: Int
 
     var body: some View {
-        RockerFrame(title: title, width: 72, height: term.crt ? 184 : 188) { top, _, _ in
-            RemoteButton(top ? upLabel : downLabel, key: top ? upKey : downKey, width: term.crt ? nil : 58, height: term.crt ? 66 : 58,
-                         repeats: true, look: .primary, shape: term.crt ? nil : .round) { color in
+        RockerFrame(title: title, width: 72, height: term.key(term.crt ? 184 : 188)) { top, _, _ in
+            RemoteButton(top ? upLabel : downLabel, key: top ? upKey : downKey, width: term.crt ? nil : 58, height: term.crt ? term.key(66) : 58,
+                         repeats: true, look: .primary, shape: term.square ? nil : .round) { color in
                 CrtText(top ? "+" : "−", size: term.crt ? 30 : 24, color: color, bold: true, glow: term.crt)
             }
         }
@@ -519,7 +519,7 @@ private struct KeyboardBar: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        let shape = term.crt ? KeyShape.square : KeyShape(radius: 20)
+        let shape = term.square ? KeyShape.square : KeyShape(radius: 20)
         HStack(spacing: 8) {
             TextField(label.isEmpty ? "Type on the TV" : label, text: $text)
                 .font(term.font(16))

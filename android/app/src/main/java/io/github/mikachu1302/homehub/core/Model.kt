@@ -44,12 +44,71 @@ enum class UiStyle(val label: String, val blurb: String) {
     Glass("Glass", "Round, soft, dial"),
 }
 
+/**
+ * The corners of keys, panes and chips. [Auto] follows the style (square for Neon CRT, round for Glass). The [id] is
+ * stored and shared (`prefs.corners`), so it never changes.
+ */
+enum class Corners(val id: String, val label: String) {
+    Auto("auto", "Auto"),
+    Round("round", "Round"),
+    Square("square", "Square"),
+    ;
+
+    companion object {
+        /** Unknown or missing → [Auto]. */
+        fun byId(id: String?): Corners = entries.firstOrNull { it.id == id } ?: Auto
+    }
+}
+
+/** The screen behind the pages: the style's own soft colour glows, the palette's flat colour, or black (OLED). */
+enum class Backdrop(val id: String, val label: String) {
+    Glow("glow", "Glow"),
+    Plain("plain", "Plain"),
+    Black("black", "Black"),
+    ;
+
+    companion object {
+        /** Unknown or missing → [Glow]. */
+        fun byId(id: String?): Backdrop = entries.firstOrNull { it.id == id } ?: Glow
+    }
+}
+
+/** How tall the keys are: [scale] times the usual height. */
+enum class KeySize(val id: String, val label: String, val scale: Float) {
+    Small("small", "Small", 0.88f),
+    Normal("normal", "Normal", 1f),
+    Large("large", "Large", 1.14f),
+    ;
+
+    companion object {
+        /** Unknown or missing → [Normal]. */
+        fun byId(id: String?): KeySize = entries.firstOrNull { it.id == id } ?: Normal
+    }
+}
+
+/** The size of all text in the app (on top of the phone's own font size): [scale] times the usual size. */
+enum class TextSize(val id: String, val label: String, val scale: Float) {
+    Small("small", "Small", 0.9f),
+    Normal("normal", "Normal", 1f),
+    Large("large", "Large", 1.15f),
+    ;
+
+    companion object {
+        /** Unknown or missing → [Normal]. */
+        fun byId(id: String?): TextSize = entries.firstOrNull { it.id == id } ?: Normal
+    }
+}
+
 /** Look and colours, a preference ([Preferences]). [palette] is a palette id; an unknown one shows the default. */
 data class Appearance(
     val style: UiStyle = UiStyle.Crt,
     val palette: String = "neon",
     /** Scanlines over the CRT style. */
     val scanlines: Boolean = true,
+    val corners: Corners = Corners.Auto,
+    val backdrop: Backdrop = Backdrop.Glow,
+    val keySize: KeySize = KeySize.Normal,
+    val textSize: TextSize = TextSize.Normal,
 )
 
 /** The user's settings for one output (channel). Blank means "not set"; [icon] is an [OutputIcon] id. */

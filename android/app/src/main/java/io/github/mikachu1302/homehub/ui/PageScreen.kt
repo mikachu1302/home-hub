@@ -221,7 +221,7 @@ internal fun PagerDots(state: PagerState, modifier: Modifier = Modifier, names: 
             ) {
                 Box(
                     Modifier.size(width = width, height = 8.dp)
-                        .background(if (selected) p.primary else if (flagColours && p.stripes != null) p.accent(index) else p.border, if (term.crt) RoundedCornerShape(0.dp) else CircleShape),
+                        .background(if (selected) p.primary else if (flagColours && p.stripes != null) p.accent(index) else p.border, if (term.square) RoundedCornerShape(0.dp) else CircleShape),
                 )
             }
         }
@@ -259,22 +259,22 @@ private fun BlockView(block: Block, vm: HomeViewModel, ready: Boolean, tvVm: Rem
         when (block.kind) {
             BlockKind.AMP_VOLUME -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 RepeatKey(AmpKeys.volumeDown, "−", ready, press, Modifier.weight(1f))
-                IrKeyButton(AmpKeys.mute, "MUTE", "speaker-off", ready, press, Modifier.weight(1f).height(64.dp))
+                IrKeyButton(AmpKeys.mute, "MUTE", "speaker-off", ready, press, Modifier.weight(1f).height(keyH(64.dp)))
                 RepeatKey(AmpKeys.volumeUp, "+", ready, press, Modifier.weight(1f))
             }
             BlockKind.AMP_KEYS -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                IrKeyButton(AmpKeys.power, "PWR", "power", ready, press, Modifier.weight(1f).height(60.dp))
-                IrKeyButton(AmpKeys.inputPrevious, "‹ INPUT", null, ready, press, Modifier.weight(1.3f).height(60.dp), glassText = "‹ Input")
-                IrKeyButton(AmpKeys.inputNext, "INPUT ›", null, ready, press, Modifier.weight(1.3f).height(60.dp), glassText = "Input ›")
+                IrKeyButton(AmpKeys.power, "PWR", "power", ready, press, Modifier.weight(1f).height(keyH(60.dp)))
+                IrKeyButton(AmpKeys.inputPrevious, "‹ INPUT", null, ready, press, Modifier.weight(1.3f).height(keyH(60.dp)), glassText = "‹ Input")
+                IrKeyButton(AmpKeys.inputNext, "INPUT ›", null, ready, press, Modifier.weight(1.3f).height(keyH(60.dp)), glassText = "Input ›")
             }
             BlockKind.HDMI -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 HdmiKeys.inputs.forEachIndexed { i, key ->
                     IrKeyButton(
-                        key, "${i + 1}", null, ready, press, Modifier.weight(1f).height(60.dp), fontSize = 22,
+                        key, "${i + 1}", null, ready, press, Modifier.weight(1f).height(keyH(60.dp)), fontSize = 22,
                         tint = term.palette.stripes?.let { term.palette.accent(i) },
                     )
                 }
-                IrKeyButton(HdmiKeys.next, "NEXT", null, ready, press, Modifier.weight(1.5f).height(60.dp), glassText = "Next", look = Look.Primary)
+                IrKeyButton(HdmiKeys.next, "NEXT", null, ready, press, Modifier.weight(1.5f).height(keyH(60.dp)), glassText = "Next", look = Look.Primary)
             }
             else -> Unit
         }
@@ -290,7 +290,7 @@ private fun ActionKey(action: Action, vm: HomeViewModel, tvVm: RemoteViewModel, 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         RemoteButton(
             "Run ${action.name}" + if (steps.isEmpty()) ", no steps yet" else ": $steps",
-            Modifier.fillMaxWidth().height(64.dp),
+            Modifier.fillMaxWidth().height(keyH(64.dp)),
             enabled = action.steps.isNotEmpty() && !running,
             look = Look.Primary,
             onClick = { vm.runAction(action, tvVm, hisense) },
@@ -309,8 +309,8 @@ private fun ActionKey(action: Action, vm: HomeViewModel, tvVm: RemoteViewModel, 
 @Composable
 private fun RepeatKey(key: IrKey, text: String, enabled: Boolean, onPress: (IrKey, Boolean) -> Unit, modifier: Modifier) {
     RemoteButton(
-        key.label, modifier.height(64.dp), enabled = enabled, repeat = true, repeatEveryMs = IR_REPEAT_MS, look = Look.Primary,
-        shape = if (LocalTerm.current.crt) null else CircleShape, onPress = { onPress(key, it) },
+        key.label, modifier.height(keyH(64.dp)), enabled = enabled, repeat = true, repeatEveryMs = IR_REPEAT_MS, look = Look.Primary,
+        shape = if (LocalTerm.current.square) null else CircleShape, onPress = { onPress(key, it) },
     ) { Text(text, color = it, fontSize = 32.sp, fontWeight = FontWeight.Bold) }
 }
 
@@ -530,7 +530,7 @@ private fun ActionEditor(action: Action, vm: HomeViewModel, onChange: (Action) -
                             }
                         }
                         TButton(onClick = { pick = StepPick.Kind }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("+ Step") }
-                        Text("Amp power toggles: run it when the amp is off. TV on and off check the TV first.", color = p.dim, fontSize = 12.sp)
+                        Text("Amp power toggles: run it with the amp off.", color = p.dim, fontSize = 12.sp)
                     }
                     StepPick.Kind -> PickList(
                         listOf<Pair<String, () -> Unit>>(
@@ -553,7 +553,7 @@ private fun ActionEditor(action: Action, vm: HomeViewModel, onChange: (Action) -
                     StepPick.TvInput -> {
                         // The inputs under the names set on the TV, as it last listed them.
                         val sources by viewModel<TvViewModel>().sources.collectAsStateWithLifecycle()
-                        if (sources.isEmpty()) Text("Open the TV page once with the TV on: it then lists its inputs.", color = p.dim)
+                        if (sources.isEmpty()) Text("Open the TV page with the TV on to list its inputs.", color = p.dim)
                         PickList(sources.map { s -> s.label to { add(Step(StepKind.TV_INPUT, key = s.id, name = s.label)) } })
                     }
                     StepPick.Wait -> PickList(listOf(1, 2, 3, 5, 10, 15, 20, 30).map { s -> "$s s" to { add(Step(StepKind.WAIT, seconds = s)) } })

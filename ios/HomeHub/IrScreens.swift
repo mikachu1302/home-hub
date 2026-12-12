@@ -10,7 +10,7 @@ private let slowMs = 1000
 /// The last key's fate in one line: a mark and words, not colour alone.
 func irStatusText(_ status: IrStatus?, ready: Bool) -> String {
     switch status {
-    case nil: return ready ? "Through the IR Bridge" : "IR Bridge not set up yet"
+    case nil: return ready ? "" : "IR Bridge not set up"
     case .sending(let k): return "Sending \(k.label)…"
     case .sent(let k, let ms): return "✓ \(k.label) sent · " + (ms < slowMs ? "\(ms) ms" : String(format: "slow (%.1f s)", Double(ms) / 1000))
     case .failed(let k, let reason): return "✗ \(k.label) not sent: \(reason)"
@@ -69,7 +69,7 @@ private struct AmpGroup: View {
             VStack(spacing: gap) {
                 IrRocker(title: "VOL", up: AmpKeys.volumeUp, down: AmpKeys.volumeDown, height: rocker)
                 IrKeyButton(key: AmpKeys.mute, crtText: "MUTE", glyph: "speaker-off", width: term.crt ? rockerWidth(term) : mute, height: mute,
-                            shape: term.crt ? nil : .round)
+                            shape: term.square ? nil : .round)
             }
             IrRocker(title: "Input", up: AmpKeys.inputNext, down: AmpKeys.inputPrevious, height: rocker + gap + mute, arrows: true)
         }
@@ -162,7 +162,7 @@ struct IrRepeatKey: View {
 
     var body: some View {
         KeyButton(description: key.label, height: height, repeats: repeats, repeatEvery: irRepeatMs, look: arrow == nil ? .primary : .normal,
-                  shape: shape ?? (term.crt ? nil : .round), identifier: "ir-" + key.bridgeName,
+                  shape: shape ?? (term.square ? nil : .round), identifier: "ir-" + key.bridgeName,
                   onPress: { vm.press(key, repeated: $0) }) { color in
             if let arrow {
                 if term.crt { Solid(name: "tri-" + arrow, color: color, size: size) } else { Glyph(name: arrow, color: color, size: size, strokeWidth: 2.4) }

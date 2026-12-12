@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
                     SPLASH_THEMES[Palettes.byId(look.palette).id]?.let { runCatching { splashScreen.setSplashScreenTheme(it) } }
                 }
             }
-            HomeHubTheme(look.style, Palettes.byId(look.palette), look.scanlines) {
+            HomeHubTheme(look) {
                 val term = LocalTerm.current
                 // The Surface sets the content colour (the palette's text) for everything inside, as in tv-remote.
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -222,7 +222,7 @@ private fun LocalNetworkGate(content: @Composable () -> Unit) {
     } else {
         Column(Modifier.padding(Dimens.screenPadding), verticalArrangement = Arrangement.spacedBy(Dimens.gap)) {
             Text("Home Hub", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("The app needs access to devices on your network to reach the switches and the IR Bridge.")
+            Text("Needs access to local devices to reach your switches and IR Bridge.")
             TButton(onClick = { if (Build.VERSION.SDK_INT >= 37) ask.launch(localNetworkPermission()) }) { Text("Allow") }
         }
     }

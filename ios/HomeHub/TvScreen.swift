@@ -165,7 +165,7 @@ private struct TvRemote: View {
     private var powerKey: some View {
         let on = vm.state.on == true
         let size = headerKeySize(term)
-        return KeyButton(description: powerDescription(vm.state), width: size, height: size, active: on, shape: term.crt ? nil : .round,
+        return KeyButton(description: powerDescription(vm.state), width: size, height: size, active: on, shape: term.square ? nil : .round,
                          identifier: "tv-" + VidaaKey.power.code, onPress: { _ in pressPower() }) { color in
             if term.crt { CrtText("PWR", size: 13, color: color, glow: on) } else { Glyph(name: "power", color: color, size: 22) }
         }
@@ -266,7 +266,7 @@ private struct TvBottomRow: View {
                 }
                 HStack(spacing: 6) {
                     wakeKey
-                    TvKey(key: .exit, height: 56, shape: wide, description: "Exit the menu") { smallLabel("EXIT", "Exit", $0) }
+                    TvKey(key: .exit, height: term.key(56), shape: wide, description: "Exit the menu") { smallLabel("EXIT", "Exit", $0) }
                     muteKey
                 }
                 // The Android TV page has the key back to here in the same place and at the same width; Input takes the
@@ -281,10 +281,10 @@ private struct TvBottomRow: View {
         }
     }
 
-    private var wide: KeyShape? { term.crt ? nil : KeyShape(radius: 28) }
+    private var wide: KeyShape? { term.square ? nil : KeyShape(radius: 28) }
 
     private var inputKey: some View {
-        TvKey(key: .input, height: 56, look: .primary, shape: wide, description: "Input menu on the TV") { color in
+        TvKey(key: .input, height: term.key(56), look: .primary, shape: wide, description: "Input menu on the TV") { color in
             Text(term.crt ? "INPUT" : "Input").font(term.font(17, bold: !term.crt)).foregroundColor(color).lineLimit(1).textGlow(color, on: term.crt)
         }
     }
@@ -296,7 +296,7 @@ private struct TvBottomRow: View {
     /// Wake-on-LAN (tv-remote's "TV on"): a network packet, the one key that works while the TV is in deep standby and
     /// nothing answers.
     private var wakeKey: some View {
-        KeyButton(description: "Wake the TV (Wake-on-LAN)", height: 56, look: .primary, shape: wide, identifier: "tv-wake", onClick: wake) {
+        KeyButton(description: "Wake the TV (Wake-on-LAN)", height: term.key(56), look: .primary, shape: wide, identifier: "tv-wake", onClick: wake) {
             smallLabel("WAKE", "Wake", $0)
         }
     }
@@ -350,14 +350,14 @@ struct TvClusterKey: View {
 
     var body: some View {
         if term.crt {
-            TvKey(key: key, height: 56, active: active, activeColor: activeColor, description: description, onUnsent: onUnsent) { color in
+            TvKey(key: key, height: term.key(56), active: active, activeColor: activeColor, description: description, onUnsent: onUnsent) { color in
                 CrtText(crtText, size: 13, color: color, glow: active)
             }
         } else {
-            TvKey(key: key, width: 56, height: 56, active: active, activeColor: activeColor, shape: .round, description: description, onUnsent: onUnsent) { color in
+            // As wide as Wake and Exit: one size for every key of the cluster.
+            TvKey(key: key, height: term.key(56), active: active, activeColor: activeColor, shape: term.square ? nil : KeyShape(radius: 28), description: description, onUnsent: onUnsent) { color in
                 Glyph(name: glyph, color: color, size: 24)
             }
-            .frame(maxWidth: .infinity)
         }
     }
 }
@@ -396,9 +396,9 @@ private struct TvRocker: View {
     @Environment(\.term) private var term
 
     var body: some View {
-        RockerFrame(title: volumeTitle(vm.state), width: 72, height: term.crt ? 184 : 188) { top, _, _ in
-            TvKey(key: top ? .volumeUp : .volumeDown, width: term.crt ? nil : 58, height: term.crt ? 66 : 58, repeats: true, look: .primary,
-                  shape: term.crt ? nil : .round) { color in
+        RockerFrame(title: volumeTitle(vm.state), width: 72, height: term.key(term.crt ? 184 : 188)) { top, _, _ in
+            TvKey(key: top ? .volumeUp : .volumeDown, width: term.crt ? nil : 58, height: term.crt ? term.key(66) : 58, repeats: true, look: .primary,
+                  shape: term.square ? nil : .round) { color in
                 CrtText(top ? "+" : "−", size: term.crt ? 30 : 24, color: color, bold: true, glow: term.crt)
             }
         }
@@ -442,7 +442,7 @@ private struct InputKey: View {
         let plain = source.name.isEmpty ? source.id : source.name
         let named = source.label.caseInsensitiveCompare(plain) != .orderedSame
         let description = "Switch to \(source.label)" + (named ? " (\(plain))" : "") + (inUse ? ", in use" : "")
-        KeyButton(description: description, active: inUse, shape: term.crt ? nil : KeyShape(radius: 20), identifier: "tv-source-" + source.id,
+        KeyButton(description: description, active: inUse, shape: term.square ? nil : KeyShape(radius: 20), identifier: "tv-source-" + source.id,
                   onPress: { _ in vm.selectSource(source.id) }) { color in
             VStack(spacing: 2) {
                 Text(term.crt ? source.label.uppercased() : source.label).font(term.font(16, bold: !term.crt)).foregroundColor(color)
@@ -498,7 +498,7 @@ struct TvBlock: View {
     }
 
     private func volumeKey(_ key: VidaaKey, _ text: String) -> some View {
-        TvKey(key: key, height: 64, repeats: true, look: .primary, shape: term.crt ? nil : .round) { color in
+        TvKey(key: key, height: term.key(64), repeats: true, look: .primary, shape: term.square ? nil : .round) { color in
             CrtText(text, size: 30, color: color, bold: true, glow: term.crt)
         }
     }

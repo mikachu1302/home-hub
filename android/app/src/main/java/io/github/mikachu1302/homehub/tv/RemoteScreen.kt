@@ -6,6 +6,8 @@ import io.github.mikachu1302.homehub.ui.glowIf
 import io.github.mikachu1302.homehub.ui.glowStyle
 
 import io.github.mikachu1302.homehub.ui.LocalTerm
+import io.github.mikachu1302.homehub.ui.cornered
+import io.github.mikachu1302.homehub.ui.keyH
 import io.github.mikachu1302.homehub.ui.pane
 import io.github.mikachu1302.homehub.ui.Palette
 import io.github.mikachu1302.homehub.ui.glow
@@ -217,12 +219,12 @@ fun RemoteScreen(tv: PairedTv, vm: RemoteViewModel, onAddApp: () -> Unit, onSwit
                         // Home Hub: the key to the TV page on the left (one column), Play/Pause beside it (two).
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             RemoteButton(
-                                "Switch to the TV page", null, vm, Modifier.weight(1f).height(56.dp),
-                                shape = if (term.crt) null else RoundedCornerShape(28.dp), onClick = onSwitchToTv,
+                                "Switch to the TV page", null, vm, Modifier.weight(1f).height(keyH(56.dp)),
+                                shape = if (term.square) null else RoundedCornerShape(28.dp), onClick = onSwitchToTv,
                             ) { color -> Text("TV", color = color, fontSize = if (term.crt) 13.sp else 15.sp, fontWeight = if (term.crt) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1) }
                             RemoteButton(
-                                "Play or pause", Key.PLAY_PAUSE, vm, Modifier.weight(2f).height(56.dp),
-                                look = Look.Primary, shape = if (term.crt) null else RoundedCornerShape(28.dp),
+                                "Play or pause", Key.PLAY_PAUSE, vm, Modifier.weight(2f).height(keyH(56.dp)),
+                                look = Look.Primary, shape = if (term.square) null else RoundedCornerShape(28.dp),
                             ) { color ->
                                 if (term.crt) Text("PLAY/PAUSE", color = color, fontSize = 15.sp, maxLines = 1, softWrap = false, style = glowStyle(color))
                                 else Glyph("play", color, Modifier.size(26.dp))
@@ -308,7 +310,7 @@ private fun GlassHeader(
     // Home Hub: no settings key here (Settings > Android TV); the small back key where it was.
     val back = LocalBack.current
     Row(
-        Modifier.fillMaxWidth().pane(RoundedCornerShape(20.dp)).padding(start = if (back == null) 16.dp else 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        Modifier.fillMaxWidth().pane(cornered(RoundedCornerShape(20.dp))).padding(start = if (back == null) 16.dp else 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         back?.let { BackKey(it) }
@@ -319,7 +321,7 @@ private fun GlassHeader(
                 chips.forEach { StatusChip(it, if (it.glyph == null) Modifier.weight(1f, fill = false) else Modifier) }
             }
         }
-        RemoteButton(powerLabel, Key.POWER, vm, Modifier.size(46.dp), shape = CircleShape, active = on) {
+        RemoteButton(powerLabel, Key.POWER, vm, Modifier.size(46.dp), shape = cornered(CircleShape), active = on) {
             Glyph("power", it, Modifier.size(22.dp))
         }
     }
@@ -332,8 +334,8 @@ internal fun StatusChip(chip: Chip, modifier: Modifier = Modifier) {
         Box(
             Modifier
                 .size(22.dp)
-                .background(chip.color.copy(alpha = 0.12f), CircleShape)
-                .border(1.dp, chip.color.copy(alpha = 0.5f), CircleShape)
+                .background(chip.color.copy(alpha = 0.12f), cornered(CircleShape))
+                .border(1.dp, chip.color.copy(alpha = 0.5f), cornered(CircleShape))
                 .semantics { contentDescription = chip.text },
             contentAlignment = Alignment.Center,
         ) { Glyph(chip.glyph, chip.color, Modifier.size(13.dp), strokeWidth = 2.4f) }
@@ -341,8 +343,8 @@ internal fun StatusChip(chip: Chip, modifier: Modifier = Modifier) {
     }
     Row(
         modifier
-            .background(chip.color.copy(alpha = 0.12f), CircleShape)
-            .border(1.dp, chip.color.copy(alpha = 0.5f), CircleShape)
+            .background(chip.color.copy(alpha = 0.12f), cornered(CircleShape))
+            .border(1.dp, chip.color.copy(alpha = 0.5f), cornered(CircleShape))
             .padding(horizontal = 9.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -445,7 +447,7 @@ internal fun AppRow(apps: List<AppShortcut>, current: AppShortcut?, vm: RemoteVi
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Box(
-                    Modifier.size(tileSize).pane(if (term.crt) RoundedCornerShape(0.dp) else RoundedCornerShape(percent = 30)),
+                    Modifier.size(tileSize).pane(if (term.square) RoundedCornerShape(0.dp) else RoundedCornerShape(percent = 30)),
                     contentAlignment = Alignment.Center,
                 ) { Glyph("plus", p.dim, Modifier.size(26.dp), strokeWidth = 2.4f) }
                 Text(
@@ -577,7 +579,7 @@ private fun PagerDots(state: PagerState) {
                         .size(width = width, height = 8.dp)
                         .background(
                             if (selected) p.primary else p.border,
-                            if (term.crt) RoundedCornerShape(0.dp) else CircleShape,
+                            if (term.square) RoundedCornerShape(0.dp) else CircleShape,
                         ),
                 )
             }
@@ -631,14 +633,14 @@ internal fun RowScope.ClusterKey(
     val term = LocalTerm.current
     if (term.crt) {
         RemoteButton(
-            description, keyCode, vm, Modifier.weight(1f).height(56.dp), active = active, activeColor = activeColor,
+            description, keyCode, vm, Modifier.weight(1f).height(keyH(56.dp)), active = active, activeColor = activeColor,
             onClick = onClick, onDown = onDown, onUp = onUp,
         ) { Text(label, color = it, fontSize = 13.sp, maxLines = 1, softWrap = false, style = glowIf(active, it)) }
     } else {
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             RemoteButton(
                 description, keyCode, vm, Modifier.size(56.dp), active = active, activeColor = activeColor,
-                shape = CircleShape, onClick = onClick, onDown = onDown, onUp = onUp,
+                shape = cornered(CircleShape), onClick = onClick, onDown = onDown, onUp = onUp,
             ) { Glyph(glyph, it, Modifier.size(24.dp)) }
         }
     }
@@ -654,25 +656,25 @@ private fun Rocker(
     val term = LocalTerm.current
     val p = term.palette
     if (term.crt) {
-        Column(Modifier.width(72.dp).height(184.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
-            RemoteButton(upLabel, upKey, vm, Modifier.fillMaxWidth().height(66.dp), repeat = true, look = Look.Primary) {
+        Column(Modifier.width(72.dp).height(keyH(184.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+            RemoteButton(upLabel, upKey, vm, Modifier.fillMaxWidth().height(keyH(66.dp)), repeat = true, look = Look.Primary) {
                 Text("+", color = it, fontSize = 30.sp, fontWeight = FontWeight.Bold, style = glowStyle(it))
             }
             Text(title, color = p.dim, fontSize = 12.sp, maxLines = 1)
-            RemoteButton(downLabel, downKey, vm, Modifier.fillMaxWidth().height(66.dp), repeat = true, look = Look.Primary) {
+            RemoteButton(downLabel, downKey, vm, Modifier.fillMaxWidth().height(keyH(66.dp)), repeat = true, look = Look.Primary) {
                 Text("−", color = it, fontSize = 30.sp, fontWeight = FontWeight.Bold, style = glowStyle(it))
             }
         }
     } else {
         Column(
-            Modifier.width(74.dp).height(188.dp).pane(RoundedCornerShape(37.dp)).padding(6.dp),
+            Modifier.width(74.dp).height(keyH(188.dp)).pane(cornered(RoundedCornerShape(37.dp))).padding(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            RemoteButton(upLabel, upKey, vm, Modifier.size(60.dp), repeat = true, look = Look.Primary, shape = CircleShape) {
+            RemoteButton(upLabel, upKey, vm, Modifier.size(60.dp), repeat = true, look = Look.Primary, shape = cornered(CircleShape)) {
                 Text("+", color = it, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             }
             Text(title, color = p.dim, fontSize = 11.sp, maxLines = 1)
-            RemoteButton(downLabel, downKey, vm, Modifier.size(60.dp), repeat = true, look = Look.Primary, shape = CircleShape) {
+            RemoteButton(downLabel, downKey, vm, Modifier.size(60.dp), repeat = true, look = Look.Primary, shape = cornered(CircleShape)) {
                 Text("−", color = it, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -703,7 +705,7 @@ private fun KeyboardBar(
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val shown = SENTINEL + mirror
-    val shape = if (term.crt) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    val shape = if (term.square) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     Surface(
         modifier.fillMaxWidth().imePadding().border(if (term.crt) 2.dp else 1.dp, if (term.crt) p.primary else p.primary.copy(alpha = 0.4f), shape),
         color = p.surface, shape = shape,

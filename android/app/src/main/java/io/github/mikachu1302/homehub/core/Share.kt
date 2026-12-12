@@ -111,6 +111,10 @@ object SetupShare {
                         .put("style", p.appearance.style.name)
                         .put("palette", p.appearance.palette)
                         .put("scanlines", p.appearance.scanlines)
+                        .put("corners", p.appearance.corners.id)
+                        .put("backdrop", p.appearance.backdrop.id)
+                        .put("keySize", p.appearance.keySize.id)
+                        .put("textSize", p.appearance.textSize.id)
                         .put("pages", PagesJson.toJson(p.pages.orEmpty()))
                         .put("switchLayout", p.switchLayout.name)
                         .apply {
@@ -157,6 +161,10 @@ object SetupShare {
                     style = UiStyle.entries.firstOrNull { it.name == p.optString("style") } ?: Appearance().style,
                     palette = p.optString("palette").ifBlank { Appearance().palette },
                     scanlines = p.optBoolean("scanlines", Appearance().scanlines),
+                    corners = Corners.byId(p.optString("corners")),
+                    backdrop = Backdrop.byId(p.optString("backdrop")),
+                    keySize = KeySize.byId(p.optString("keySize")),
+                    textSize = TextSize.byId(p.optString("textSize")),
                 ),
                 pages = if (p.has("pages")) PagesJson.fromJson(p.optJSONArray("pages")) else null,
                 switchLayout = runCatching { SwitchLayout.valueOf(p.optString("switchLayout")) }.getOrDefault(SwitchLayout.LIST),

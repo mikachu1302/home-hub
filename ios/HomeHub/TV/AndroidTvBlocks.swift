@@ -25,7 +25,7 @@ struct AndroidTvBlock: View {
                     ClusterKey(label: "BACK", description: "Back", glyph: "back", key: Key.back)
                     ClusterKey(label: "MENU", description: "Menu", glyph: "menu", key: Key.menu)
                 }
-                RemoteButton("Play or pause", key: Key.playPause, height: 56, look: .primary, shape: term.crt ? nil : KeyShape(radius: 28)) { color in
+                RemoteButton("Play or pause", key: Key.playPause, height: term.key(56), look: .primary, shape: term.square ? nil : KeyShape(radius: 28)) { color in
                     if term.crt { CrtText("PLAY / PAUSE", size: 17, color: color, glow: true) } else { Glyph(name: "play", color: color, size: 26) }
                 }
             }
@@ -60,13 +60,13 @@ private struct VolumeBlock: View {
     var body: some View {
         let volume = shownVolume(vm, hisense)
         let muted = volume?.muted == true
-        let shape: KeyShape? = term.crt ? nil : .round
+        let shape: KeyShape? = term.square ? nil : .round
         HStack(spacing: 8) {
-            RemoteButton("Volume down", key: Key.volumeDown, height: 60, repeats: true, look: .primary, shape: shape) { CrtText("−", size: 28, color: $0, bold: true) }
+            RemoteButton("Volume down", key: Key.volumeDown, height: term.key(60), repeats: true, look: .primary, shape: shape) { CrtText("−", size: 28, color: $0, bold: true) }
             Text(volume == nil ? "VOL" : muted ? "MUTED" : "VOL \(volume!.level)").font(term.font(12)).foregroundColor(term.dim)
                 .lineLimit(1).frame(width: 64)
-            RemoteButton("Volume up", key: Key.volumeUp, height: 60, repeats: true, look: .primary, shape: shape) { CrtText("+", size: 28, color: $0, bold: true) }
-            RemoteButton("Mute, " + (muted ? "on" : "off"), key: Key.volumeMute, width: 60, height: 60, active: muted, activeColor: term.action, shape: shape) { color in
+            RemoteButton("Volume up", key: Key.volumeUp, height: term.key(60), repeats: true, look: .primary, shape: shape) { CrtText("+", size: 28, color: $0, bold: true) }
+            RemoteButton("Mute, " + (muted ? "on" : "off"), key: Key.volumeMute, width: term.key(60), height: term.key(60), active: muted, activeColor: term.action, shape: shape) { color in
                 if term.crt { CrtText("MUTE", size: 13, color: color) } else { Glyph(name: muted ? "speaker-off" : "speaker", color: color, size: 24) }
             }
         }

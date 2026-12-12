@@ -39,7 +39,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.mikachu1302.homehub.core.CustomPage
+import io.github.mikachu1302.homehub.core.VidaaTvState
+import io.github.mikachu1302.homehub.tv.ConnectWhileVisible
+import io.github.mikachu1302.homehub.tv.Link
 import io.github.mikachu1302.homehub.tv.RemoteViewModel
+import io.github.mikachu1302.homehub.tv.TvState
+import io.github.mikachu1302.homehub.tv.shortcutForPackage
 import io.github.mikachu1302.homehub.core.Section
 import io.github.mikachu1302.homehub.core.defaultTitle
 import io.github.mikachu1302.homehub.core.formatWatts
@@ -61,10 +66,21 @@ fun MenuScreen(vm: HomeViewModel) {
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val switches = switchesSummary(vm, p)
     // The paired stick (tv-remote's view model, shared with the Android TV page).
-    val tvPaired = viewModel<RemoteViewModel>().paired.collectAsStateWithLifecycle().value?.name
+    val stick = viewModel<RemoteViewModel>()
+    val tvPaired = stick.paired.collectAsStateWithLifecycle().value?.name
+    val stickLink = stick.link.collectAsStateWithLifecycle().value
+    val stickState = stick.tvState.collectAsStateWithLifecycle().value
     val hisense = viewModel<TvViewModel>()
     val hisenseReady = hisense.pairedFlow.collectAsStateWithLifecycle().value && hisense.certificate.collectAsStateWithLifecycle().value != null
-    val bridge = (if (vm.irBridge.isBlank()) "IR Bridge not set up yet" else "Through the IR Bridge") to p.dim
+    val hisenseLink = hisense.link.collectAsStateWithLifecycle().value
+    val hisenseState = hisense.state.collectAsStateWithLifecycle().value
+    // The status lines come from the TVs themselves: connected while the menu is open, nothing is sent.
+    if (!editing) {
+        ConnectWhileVisible(stick, statusOnly = true)
+        ConnectTvWhileVisible(hisense)
+    }
+    // The IR bridge is one-way: nothing to report for the amplifier and the HDMI Switch once it is set up.
+    val bridge = (if (vm.irBridge.isBlank()) "IR Bridge not set up" else "") to p.dim
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = Dimens.screenPadding, end = Dimens.screenPadding, top = Dimens.topPadding, bottom = 32.dp),
@@ -88,7 +104,7 @@ fun MenuScreen(vm: HomeViewModel) {
                     TTextButton(onClick = { deleting = id }) { Text("Delete", color = p.warn) }
                 }
             }
-            Text("Drag the handle to move. A name is also the page's title. Your own pages can be deleted.", fontSize = 12.sp, color = p.dim)
+            Text("Drag to reorder.", fontSize = 12.sp, color = p.dim)
             TOutlinedButton(
                 onClick = {
                     val page = vm.newPage()
@@ -97,7 +113,7 @@ fun MenuScreen(vm: HomeViewModel) {
                 },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) { Text("+ New page") }
-            Text("Build your own page from blocks: amplifier, TV, Android TV, HDMI Switch, switches, actions.", fontSize = 12.sp, color = p.dim)
+            Text("Put keys from any device on one page.", fontSize = 12.sp, color = p.dim)
         } else {
             vm.menu.forEachIndexed { index, id ->
                 val page = vm.pages.firstOrNull { pageMenuId(it) == id }
@@ -108,8 +124,8 @@ fun MenuScreen(vm: HomeViewModel) {
                     val (line, color) = when (section) {
                         Section.SWITCHES -> switches
                         Section.AMP, Section.HDMI -> bridge
-                        Section.TV_IR -> (if (hisenseReady) "Paired · over the network" else "Not set up yet") to p.dim
-                        Section.TV -> (tvPaired?.let { "Paired with $it" } ?: "No stick paired yet") to p.dim
+                        Section.TV_IR -> if (hisenseReady) hisenseLine(hisenseLink, hisenseState, p) else "Not set up yet" to p.dim
+                        Section.TV -> if (tvPaired != null) stickLine(stickLink, stickState, p) else "No stick paired yet" to p.dim
                         else -> "" to p.dim
                     }
                     MenuEntry(vm.title(section), glyphOf(section), line, color, p.accent(index)) { vm.open(section) }
@@ -150,9 +166,32 @@ fun MenuScreen(vm: HomeViewModel) {
     }
 }
 
+/** The Hisense TV's menu line, from what it reports (core/Vidaa.kt): never a guess from a key that was sent. */
+private fun hisenseLine(link: TvLink, state: VidaaTvState, p: Palette): Pair<String, Color> = when (link) {
+    TvLink.Connected ->
+        if (state.on == false) "Standby" to p.dim
+        else listOfNotNull("On", state.showing, state.volume?.let { "Vol $it" }).joinToString(" · ") to p.primary
+    TvLink.Retrying -> "Not reachable" to p.dim
+    TvLink.PairAgain -> "⚠ Pair again" to p.warn
+    TvLink.CertificateChanged -> "⚠ Certificate changed" to p.warn
+    TvLink.Connecting, TvLink.Idle -> "Connecting…" to p.dim
+}
+
+/** The Android TV stick's menu line, from what the stick reports. */
+private fun stickLine(link: Link, state: TvState, p: Palette): Pair<String, Color> = when (link) {
+    Link.Connected -> when (state.on) {
+        false -> "Off" to p.dim
+        true -> listOfNotNull("On", state.appPackage?.let { shortcutForPackage(it, state.appLabel).name }).joinToString(" · ") to p.primary
+        null -> "Connected" to p.dim
+    }
+    Link.Retrying -> "Not reachable" to p.dim
+    Link.PinChanged -> "⚠ Certificate changed" to p.warn
+    Link.Connecting, Link.Idle -> "Connecting…" to p.dim
+}
+
 /** A custom page's menu line: what it holds, by device. */
 private fun pageLine(page: CustomPage): String =
-    if (page.blocks.isEmpty()) "Empty · open it to add blocks"
+    if (page.blocks.isEmpty()) "Empty"
     else page.blocks.map { it.kind.title.substringBefore(" · ") }.distinct().joinToString(" · ")
 
 /** The Switches line: "alive" colour when something is on, the warning colour when nothing answers. */
@@ -187,17 +226,18 @@ private fun MenuEntry(title: String, glyph: String, line: String, lineColor: Col
             .heightIn(min = Dimens.menuEntryHeight)
             .pane()
             .clip(term.controlShape)
-            .semantics(mergeDescendants = true) { contentDescription = "$title, $line"; role = Role.Button }
+            .semantics(mergeDescendants = true) { contentDescription = if (line.isBlank()) title else "$title, $line"; role = Role.Button }
             .clickable(onClick = onClick)
-            .padding(horizontal = Dimens.rowPadding, vertical = 12.dp),
+            // The CRT font is taller: less padding, so that every entry is the same height.
+            .padding(horizontal = Dimens.rowPadding, vertical = if (term.crt) 6.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (!term.crt) {
             // The icon in the entry's accent: the primary colour, or the next flag colour in a palette with a flag.
             Box(
-                Modifier.size(Dimens.iconBox).background(p.surface, CircleShape)
-                    .border(1.dp, if (p.stripes != null) iconColor.copy(alpha = 0.55f) else p.primary.copy(alpha = 0.30f), CircleShape),
+                Modifier.size(Dimens.iconBox).background(p.surface, cornered(CircleShape))
+                    .border(1.dp, if (p.stripes != null) iconColor.copy(alpha = 0.55f) else p.primary.copy(alpha = 0.30f), cornered(CircleShape)),
                 contentAlignment = Alignment.Center,
             ) {
                 Glyph(glyph, iconColor, Modifier.size(22.dp))
@@ -208,7 +248,7 @@ private fun MenuEntry(title: String, glyph: String, line: String, lineColor: Col
                 title, color = p.text, fontSize = if (term.crt) 22.sp else 19.sp,
                 fontWeight = if (term.crt) FontWeight.Normal else FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            if (line.isNotBlank()) Text(
                 if (term.crt) line.uppercase() else line,
                 color = lineColor,
                 fontSize = 13.sp,

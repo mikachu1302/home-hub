@@ -107,12 +107,18 @@ final class Store {
         get {
             let d = Appearance()
             return Appearance(style: UiStyle(rawValue: string(.style) ?? "") ?? d.style, palette: string(.palette) ?? d.palette,
-                              scanlines: bool(.scanlines, d.scanlines))
+                              scanlines: bool(.scanlines, d.scanlines), corners: Corners.byId(string(.corners)),
+                              backdrop: Backdrop.byId(string(.backdrop)), keySize: KeySize.byId(string(.keySize)),
+                              textSize: TextSize.byId(string(.textSize)))
         }
         set {
             set(.style, newValue.style.rawValue)
             set(.palette, newValue.palette)
             set(.scanlines, newValue.scanlines)
+            set(.corners, newValue.corners.rawValue)
+            set(.backdrop, newValue.backdrop.rawValue)
+            set(.keySize, newValue.keySize.rawValue)
+            set(.textSize, newValue.textSize.rawValue)
         }
     }
     var pages: [CustomPage] { get { PagesJson.decode(string(.pages)) } set { set(.pages, PagesJson.encode(newValue)) } }

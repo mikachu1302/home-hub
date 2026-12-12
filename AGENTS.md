@@ -28,7 +28,7 @@ and which settings are shared, `docs/DESIGN.md` the look (taken over from `tv-re
 - **Discovery runs only on a user action** ("Find devices", "Find TVs", "Add a TV"). Talking to already-known devices
   when the app opens is fine; scanning the network in the background is not. One exception (decided 2026-11-17): while
   a page with the Android TV remote is open and the paired stick does not answer, the app looks for that one stick by
-  its mDNS name (every second failed attempt, 5 s at most) to learn its new address. It never lists or pairs anything new.
+  its mDNS name (every second failed attempt, 5 s at most) to learn its new address. It never lists or pairs anything new. The menu also connects to the paired devices to show their status, but only for that: it does not look for a new address and does not poll the TV's UPnP volume.
 - **Real devices change the real world.** Never switch an output on real hardware (curl, tests, a debug build)
   unless the user said which one is safe. Tests use fakes (a loopback server with made-up responses). Say what
   you verified on real devices and what you could not.
@@ -191,7 +191,7 @@ Learned from tv-remote's iOS port (its AGENTS.md, "iOS app", has the details):
 ## Conventions
 
 - **Look:** follow docs/DESIGN.md (tv-remote's two styles and palettes). No hard-coded colours: read `LocalTerm`.
-- UI text is English and short. Page and device names are capitalised ("HDMI Switch", "IR Bridge"; docs/DESIGN.md). Colour is never the only signal: add an icon, label or text. Buttons are large and
+- UI text is English and short, and sounds like a person wrote it: no filler subtitles (a menu line shows real status or nothing), info texts of one or two plain sentences. Page and device names are capitalised ("HDMI Switch", "IR Bridge"; docs/DESIGN.md). Colour is never the only signal: add an icon, label or text. Buttons are large and
   reachable with a thumb; every control has a content description (TalkBack / VoiceOver).
 - Every Shelly output shows the name the user gave it, its state and, where the device reports it, power draw. A
   two-channel device is two outputs.

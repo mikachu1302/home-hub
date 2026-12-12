@@ -1,6 +1,9 @@
 package io.github.mikachu1302.homehub.ui
 
 import io.github.mikachu1302.homehub.R
+import io.github.mikachu1302.homehub.core.Appearance
+import io.github.mikachu1302.homehub.core.Backdrop
+import io.github.mikachu1302.homehub.core.Corners
 import io.github.mikachu1302.homehub.core.UiStyle
 
 import androidx.compose.foundation.background
@@ -19,6 +22,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -58,7 +62,7 @@ object Dimens {
     val iconBox = 44.dp
     val toggleWidth = 84.dp
     val buttonHeight = 48.dp
-    val menuEntryHeight = 88.dp
+    val menuEntryHeight = 72.dp
 }
 
 /**
@@ -153,14 +157,30 @@ val FiraCode = FontFamily(
 )
 
 /** What every composable asks for: the style, the colours, and what follows from them. */
-class TermTheme(val style: UiStyle, val palette: Palette, val scanlines: Boolean) {
+class TermTheme(
+    val style: UiStyle, val palette: Palette, val scanlines: Boolean, val corners: Corners = Corners.Auto,
+    val backdrop: Backdrop = Backdrop.Glow, val keyScale: Float = 1f,
+) {
     val crt get() = style == UiStyle.Crt
     val font: FontFamily get() = if (crt) VT323 else FiraCode
 
-    /** Shape of keys, tiles and panes. */
-    val controlShape: Shape get() = if (crt) RectangleShape else RoundedCornerShape(16.dp)
+    /** Square corners: what the user chose, or the style's own (square for Neon CRT) when it follows the style. */
+    val square get() = when (corners) {
+        Corners.Square -> true
+        Corners.Round -> false
+        Corners.Auto -> crt
+    }
 
-    val buttonShape: Shape get() = if (crt) RectangleShape else RoundedCornerShape(12.dp)
+    /** A key height or size [d] as the user's key size makes it. */
+    fun key(d: Dp): Dp = d * keyScale
+
+    /** [round] with rounded corners, a rectangle with square ones: for the shapes that are only round in the glass layout. */
+    fun shape(round: Shape): Shape = if (square) RectangleShape else round
+
+    /** Shape of keys, tiles and panes. */
+    val controlShape: Shape get() = if (square) RectangleShape else RoundedCornerShape(16.dp)
+
+    val buttonShape: Shape get() = if (square) RectangleShape else RoundedCornerShape(12.dp)
 
     /** VT323 is drawn small: text is scaled up so its size matches the other font. */
     val fontScale: Float get() = if (crt) 1.3f else 1f
@@ -194,7 +214,7 @@ private fun colorScheme(p: Palette) = darkColorScheme(
     error = p.warn, onError = p.bg,
 )
 
-private fun shapes(crt: Boolean): Shapes = if (crt) {
+private fun shapes(square: Boolean): Shapes = if (square) {
     val square = RoundedCornerShape(0.dp)
     Shapes(square, square, square, square, square)
 } else {
@@ -205,13 +225,15 @@ private fun shapes(crt: Boolean): Shapes = if (crt) {
 }
 
 @Composable
-fun HomeHubTheme(style: UiStyle, palette: Palette, scanlines: Boolean, content: @Composable () -> Unit) {
-    val term = TermTheme(style, palette, scanlines)
+fun HomeHubTheme(look: Appearance, content: @Composable () -> Unit) {
+    val palette = Palettes.byId(look.palette)
+    val term = TermTheme(look.style, palette, look.scanlines, look.corners, look.backdrop, look.keySize.scale)
     val d = LocalDensity.current
-    // Scaling the font scale makes every `sp` in the app follow the style's font.
-    val density = if (term.fontScale == 1f) d else Density(d.density, d.fontScale * term.fontScale)
+    // Scaling the font scale makes every `sp` in the app follow the style's font and the user's text size.
+    val scale = term.fontScale * look.textSize.scale
+    val density = if (scale == 1f) d else Density(d.density, d.fontScale * scale)
     CompositionLocalProvider(LocalTerm provides term, LocalDensity provides density) {
-        MaterialTheme(colorScheme = colorScheme(palette), typography = typography(term.font), shapes = shapes(term.crt), content = content)
+        MaterialTheme(colorScheme = colorScheme(palette), typography = typography(term.font), shapes = shapes(term.square), content = content)
     }
 }
 
@@ -239,6 +261,16 @@ private fun DrawScope.strokeOutline(outline: Outline, color: Color, width: Float
         is Outline.Generic -> drawPath(outline.path, color, style = Stroke(width))
     }
 }
+
+/** A key height or size [d] with the current key size. */
+@Composable
+@ReadOnlyComposable
+fun keyH(d: Dp): Dp = LocalTerm.current.key(d)
+
+/** [round] with the current corners: a rectangle when they are square. For shapes that are only round in the glass layout. */
+@Composable
+@ReadOnlyComposable
+fun cornered(round: Shape): Shape = LocalTerm.current.shape(round)
 
 /** A pane in the current style: surface fill and border, glowing when [glowColor] is given. */
 @Composable
@@ -274,7 +306,9 @@ fun Modifier.termBackground(): Modifier {
     val t = LocalTerm.current
     val p = t.palette
     val stripes = p.stripes
-    return if (t.crt) {
+    return if (t.backdrop == Backdrop.Black) {
+        background(Color.Black)
+    } else if (t.crt || t.backdrop == Backdrop.Plain) {
         background(p.bg)
     } else if (stripes != null) {
         // Home Hub addition (decided 2026-11-17): a palette with a flag glows in all its colours ("aurora").

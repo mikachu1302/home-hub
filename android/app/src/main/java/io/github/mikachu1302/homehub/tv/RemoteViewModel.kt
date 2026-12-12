@@ -133,10 +133,14 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), ActionTargets {
         if (visible) onForeground()
     }
 
+    /** The menu only shows the stick's status: no UPnP polling and no looking for a new address (AGENTS.md, discovery). */
+    @Volatile private var statusOnly = false
+
     /** A page with the remote is visible: keep a connection to the paired TV, reconnecting when it drops. */
-    fun onForeground() {
+    fun onForeground(statusOnly: Boolean = false) {
         visible = true
-        startAudio()
+        this.statusOnly = statusOnly
+        if (!statusOnly) startAudio()
         if (loop?.isActive == true || _paired.value == null) return
         loop = viewModelScope.launch(Dispatchers.IO) { connectionLoop() }
     }
@@ -175,7 +179,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), ActionTargets {
                     return
                 }
                 failures++
-                if (failures % 2 == 0) rediscover(tv) // the TV's address may have changed
+                if (failures % 2 == 0 && !statusOnly) rediscover(tv) // the TV's address may have changed
             }
             connection = null
             _tvState.value = TvState()

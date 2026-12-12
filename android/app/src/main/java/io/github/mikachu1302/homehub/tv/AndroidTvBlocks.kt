@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mikachu1302.homehub.core.BlockKind
 import io.github.mikachu1302.homehub.ui.Glyph
 import io.github.mikachu1302.homehub.ui.LocalTerm
+import io.github.mikachu1302.homehub.ui.keyH
 import io.github.mikachu1302.homehub.ui.glowStyle
 
 /**
@@ -59,8 +60,8 @@ fun AndroidTvBlock(kind: BlockKind, vm: RemoteViewModel, swipeable: Boolean, onA
                     ClusterKey("MENU", "Menu", "menu", vm, Key.MENU)
                 }
                 RemoteButton(
-                    "Play or pause", Key.PLAY_PAUSE, vm, Modifier.fillMaxWidth().height(56.dp),
-                    look = Look.Primary, shape = if (term.crt) null else RoundedCornerShape(28.dp),
+                    "Play or pause", Key.PLAY_PAUSE, vm, Modifier.fillMaxWidth().height(keyH(56.dp)),
+                    look = Look.Primary, shape = if (term.square) null else RoundedCornerShape(28.dp),
                 ) { color ->
                     if (term.crt) Text("PLAY / PAUSE", color = color, fontSize = 17.sp, style = glowStyle(color))
                     else Glyph("play", color, Modifier.size(26.dp))
@@ -80,9 +81,9 @@ private fun VolumeBlock(vm: RemoteViewModel) {
     val term = LocalTerm.current
     val p = term.palette
     val volume = shownVolume(vm)
-    val shape = if (term.crt) null else CircleShape
+    val shape = if (term.square) null else CircleShape
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        RemoteButton("Volume down", Key.VOLUME_DOWN, vm, Modifier.weight(1f).height(60.dp), repeat = true, look = Look.Primary, shape = shape) {
+        RemoteButton("Volume down", Key.VOLUME_DOWN, vm, Modifier.weight(1f).height(keyH(60.dp)), repeat = true, look = Look.Primary, shape = shape) {
             Text("−", color = it, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         }
         Text(
@@ -94,11 +95,11 @@ private fun VolumeBlock(vm: RemoteViewModel) {
             color = p.dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(64.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        RemoteButton("Volume up", Key.VOLUME_UP, vm, Modifier.weight(1f).height(60.dp), repeat = true, look = Look.Primary, shape = shape) {
+        RemoteButton("Volume up", Key.VOLUME_UP, vm, Modifier.weight(1f).height(keyH(60.dp)), repeat = true, look = Look.Primary, shape = shape) {
             Text("+", color = it, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         }
         RemoteButton(
-            "Mute, " + if (volume?.muted == true) "on" else "off", Key.VOLUME_MUTE, vm, Modifier.size(60.dp),
+            "Mute, " + if (volume?.muted == true) "on" else "off", Key.VOLUME_MUTE, vm, Modifier.size(keyH(60.dp)),
             active = volume?.muted == true, activeColor = p.action, shape = shape,
         ) { if (term.crt) Text("MUTE", color = it, fontSize = 13.sp) else Glyph(if (volume?.muted == true) "speaker-off" else "speaker", it, Modifier.size(24.dp)) }
     }

@@ -35,7 +35,11 @@ final class ShareTests: XCTestCase {
                         menuNames: names,
                         appearance: Appearance(style: p.optString("style").isEmpty ? d.style : UiStyle(rawValue: p.optString("style"))!,
                                                palette: p.optString("palette").isEmpty ? d.palette : p.optString("palette"),
-                                               scanlines: p.optBool("scanlines", d.scanlines)),
+                                               scanlines: p.optBool("scanlines", d.scanlines),
+                                               corners: Corners.byId(p.optString("corners")),
+                                               backdrop: Backdrop.byId(p.optString("backdrop")),
+                                               keySize: KeySize.byId(p.optString("keySize")),
+                                               textSize: TextSize.byId(p.optString("textSize"))),
                         pages: p.has("pages") ? PagesJson.fromJson(p.optArray("pages")) : nil, // as on Android
                         switchLayout: p.optString("switchLayout").isEmpty ? .list : SwitchLayout(rawValue: p.optString("switchLayout"))!,
                         remote: p.optObject("remote").map { r in
@@ -65,7 +69,7 @@ final class ShareTests: XCTestCase {
             PageSection([Block(.switchOutput, output: "shellyplus1pm-112233445566/0")]),
         ])
         let setup = SharedSetup(household: h, preferences: Preferences(
-            switchView: .all, menuOrder: ["TV", "SWITCHES"], menuNames: ["SWITCHES": "Lights"], appearance: Appearance(style: .glass, palette: "nord", scanlines: false),
+            switchView: .all, menuOrder: ["TV", "SWITCHES"], menuNames: ["SWITCHES": "Lights"], appearance: Appearance(style: .glass, palette: "nord", scanlines: false, corners: .square, backdrop: .black, keySize: .large, textSize: .small),
             pages: [page], switchLayout: .grid))
         let link = SetupShare.toLink(setup)
         XCTAssertTrue(link.hasPrefix(SetupShare.linkPrefix))

@@ -26,6 +26,12 @@ enum Demo {
 
     static var style: UiStyle? { defaults.string(forKey: "demoStyle").flatMap { $0 == "crt" ? .crt : $0 == "glass" ? .glass : nil } }
     static var palette: String? { defaults.string(forKey: "demoPalette") }
+    /// `-demoCorners round|square` (default: follow the style).
+    static var corners: Corners? { defaults.string(forKey: "demoCorners").flatMap(Corners.init(rawValue:)) }
+    /// `-demoBackdrop plain|black`, `-demoKeySize small|large`, `-demoTextSize small|large`.
+    static var backdrop: Backdrop? { defaults.string(forKey: "demoBackdrop").flatMap(Backdrop.init(rawValue:)) }
+    static var keySize: KeySize? { defaults.string(forKey: "demoKeySize").flatMap(KeySize.init(rawValue:)) }
+    static var textSize: TextSize? { defaults.string(forKey: "demoTextSize").flatMap(TextSize.init(rawValue:)) }
     static var switchView: SwitchView? { defaults.string(forKey: "demoView") == "all" ? .all : nil }
     static var switchLayout: SwitchLayout? { defaults.string(forKey: "demoLayout") == "grid" ? .grid : nil }
 
@@ -76,7 +82,8 @@ enum Demo {
         let s = Store(file: nil)
         s.household = Household(devices: devices, outputOrder: [], roomOrder: ["Living room"], irBridge: "192.0.2.20", tv: audioTv)
         s.pages = [page]
-        s.appearance = Appearance(style: style ?? .crt, palette: palette ?? "neon", scanlines: true)
+        s.appearance = Appearance(style: style ?? .crt, palette: palette ?? "neon", scanlines: true, corners: corners ?? .auto,
+                                 backdrop: backdrop ?? .glow, keySize: keySize ?? .normal, textSize: textSize ?? .normal)
         s.switchView = switchView ?? .rooms
         s.switchLayout = switchLayout ?? .list
         s.lastPage = page.id

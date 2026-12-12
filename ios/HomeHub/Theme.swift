@@ -37,8 +37,27 @@ struct TermTheme {
     var style: UiStyle = .crt
     var palette: Palette = PaletteData.neon
     var scanlines = true
+    var corners: Corners = .auto
+    var backdrop: Backdrop = .glow
+    var keyScale: CGFloat = 1
+    var textScale: CGFloat = 1
 
     var crt: Bool { style == .crt }
+
+    /// Square corners: what the user chose, or the style's own (square for Neon CRT) when it follows the style.
+    var square: Bool {
+        switch corners {
+        case .square: return true
+        case .round: return false
+        case .auto: return crt
+        }
+    }
+
+    /// A key height or size as the user's key size makes it.
+    func key(_ v: CGFloat) -> CGFloat { v * keyScale }
+
+    /// `round` with rounded corners, a square with square ones: for the shapes that are only round in the glass layout.
+    func cornered(_ round: KeyShape) -> KeyShape { square ? .square : round }
 
     var bg: Color { Color(hex: palette.bg) }
     var surface: Color { Color(hex: palette.surface) }
@@ -51,8 +70,8 @@ struct TermTheme {
     var warn: Color { Color(hex: palette.warn) }
 
     /// Shape of keys, tiles and panes.
-    var controlShape: KeyShape { crt ? .square : KeyShape(radius: 16) }
-    var buttonShape: KeyShape { crt ? .square : KeyShape(radius: 12) }
+    var controlShape: KeyShape { square ? .square : KeyShape(radius: 16) }
+    var buttonShape: KeyShape { square ? .square : KeyShape(radius: 12) }
 
     /// Home Hub addition: the i-th decorative accent. A palette with a flag (Pride) goes through its colours; others
     /// use primary. Only for decoration (icons, dots, the HDMI keys): "on" stays primary and OK stays action.
@@ -67,7 +86,7 @@ struct TermTheme {
 
     /// The font of the style. VT323 is drawn small, so its sizes are scaled up to match the other font.
     func font(_ size: CGFloat, bold: Bool = false) -> Font {
-        crt ? .custom("VT323-Regular", size: size * 1.3) : Font(firaCode(size, weight: bold ? 700 : 400) as CTFont)
+        crt ? .custom("VT323-Regular", size: size * 1.3 * textScale) : Font(firaCode(size * textScale, weight: bold ? 700 : 400) as CTFont)
     }
 }
 
@@ -169,7 +188,9 @@ struct TermBackground: View {
     @Environment(\.term) private var term
 
     var body: some View {
-        if term.crt {
+        if term.backdrop == .black {
+            Color.black.ignoresSafeArea()
+        } else if term.crt || term.backdrop == .plain {
             term.bg.ignoresSafeArea()
         } else if let stripes = term.palette.stripes {
             // Home Hub addition (decided 2026-11-17): a palette with a flag glows in all its colours ("aurora").

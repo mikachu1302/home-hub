@@ -10,7 +10,7 @@ enum Dimens {
     static let rowPadding: CGFloat = 16
     static let iconBox: CGFloat = 44
     static let buttonHeight: CGFloat = 48
-    static let menuEntryHeight: CGFloat = 88
+    static let menuEntryHeight: CGFloat = 72
 }
 
 private struct HapticsKey: EnvironmentKey { static let defaultValue = true }
@@ -284,7 +284,7 @@ struct BackKeyView: View {
 
     var body: some View {
         KeyButton(description: "Back to the menu", width: term.crt ? 40 : 38, height: term.crt ? 40 : 38,
-                  shape: term.crt ? nil : .round, identifier: "back", onClick: onBack) {
+                  shape: term.square ? nil : .round, identifier: "back", onClick: onBack) {
             Glyph(name: "arrow-left", color: $0, size: 18, strokeWidth: 2.4)
         }
     }
@@ -327,12 +327,12 @@ struct PageHeader<Leading: View, Trailing: View>: View {
                     if term.crt {
                         Text("> " + title.uppercased()).font(term.font(18)).foregroundColor(term.primary).textGlow(term.primary)
                             .lineLimit(1).accessibilityAddTraits(.isHeader)
-                        if let status {
+                        if let status, !status.isEmpty {
                             Text(status.uppercased()).font(term.font(14)).foregroundColor(color).lineLimit(1)
                         }
                     } else {
                         Text(title).font(term.font(17, bold: true)).foregroundColor(term.text).lineLimit(1).accessibilityAddTraits(.isHeader)
-                        if let status { StatusChip(text: status, color: color).padding(.top, 6) }
+                        if let status, !status.isEmpty { StatusChip(text: status, color: color).padding(.top, 6) }
                     }
                 }
                 .padding(.leading, !hasLeading && back == nil && !term.crt ? 4 : 0)
@@ -341,8 +341,8 @@ struct PageHeader<Leading: View, Trailing: View>: View {
             }
             .frame(minHeight: term.crt ? headerKeySize(term) : nil)
             .padding(term.crt ? 0 : 12)
-            .background(term.crt ? nil : KeyShape(radius: 20).fill(term.surface))
-            .overlay(term.crt ? nil : KeyShape(radius: 20).strokeBorder(term.paneBorder, lineWidth: term.borderWidth))
+            .background(term.crt ? nil : term.cornered(KeyShape(radius: 20)).fill(term.surface))
+            .overlay(term.crt ? nil : term.cornered(KeyShape(radius: 20)).strokeBorder(term.paneBorder, lineWidth: term.borderWidth))
             FlagLine()
         }
     }
@@ -380,8 +380,8 @@ struct StatusChip: View {
             Text(text).font(term.font(12)).foregroundColor(color).lineLimit(1)
         }
         .padding(.horizontal, 9).padding(.vertical, 2)
-        .background(Capsule().fill(color.opacity(0.12)))
-        .overlay(Capsule().strokeBorder(color.opacity(0.5), lineWidth: 1))
+        .background(term.cornered(.round).fill(color.opacity(0.12)))
+        .overlay(term.cornered(.round).strokeBorder(color.opacity(0.5), lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
 }
@@ -397,7 +397,7 @@ struct HeaderKey: View {
 
     var body: some View {
         let size = headerKeySize(term)
-        KeyButton(description: description, width: size, height: size, shape: term.crt ? nil : .round,
+        KeyButton(description: description, width: size, height: size, shape: term.square ? nil : .round,
                   onPress: onPress.map { f in { _ in f() } }, onClick: onClick) { color in
             if term.crt { Text(crtText).font(term.font(13)).foregroundColor(color).lineLimit(1) } else { Glyph(name: glyph, color: color, size: 22) }
         }
@@ -412,7 +412,7 @@ struct HeaderTextKey: View {
     let onClick: () -> Void
 
     var body: some View {
-        KeyButton(description: description, height: headerKeySize(term), shape: term.crt ? nil : .round, onClick: onClick) { color in
+        KeyButton(description: description, height: headerKeySize(term), shape: term.square ? nil : .round, onClick: onClick) { color in
             Text(term.crt ? text.uppercased() : text).font(term.font(13, bold: !term.crt)).foregroundColor(color).lineLimit(1)
                 .padding(.horizontal, 14)
         }
@@ -710,7 +710,7 @@ struct PagerDots: View {
                 Button {
                     withAnimation(.easeOut(duration: 0.22)) { page = i }
                 } label: {
-                    (term.crt ? AnyShape(Rectangle()) : AnyShape(Capsule()))
+                    (term.square ? AnyShape(Rectangle()) : AnyShape(Capsule()))
                         .fill(selected ? term.primary : flagColours && term.palette.stripes != nil ? term.accent(i) : term.border)
                         .frame(width: selected ? 22 : 8, height: 8)
                         .frame(width: 36, height: 24)
@@ -815,7 +815,7 @@ struct PageSwitchKey: View {
     let onClick: () -> Void
 
     var body: some View {
-        KeyButton(description: description, width: width, height: 56, shape: term.crt ? nil : KeyShape(radius: 28), identifier: identifier, onClick: onClick) { color in
+        KeyButton(description: description, width: width, height: term.key(56), shape: term.square ? nil : KeyShape(radius: 28), identifier: identifier, onClick: onClick) { color in
             Text(text).font(term.font(term.crt ? 13 : 15, bold: !term.crt)).foregroundColor(color).lineLimit(1)
         }
     }
@@ -833,15 +833,15 @@ struct RockerFrame<Key: View>: View {
     var body: some View {
         let keyHeight = (height - 40) / 2
         VStack(spacing: 0) {
-            key(true, term.crt ? keyHeight : keyHeight - 8, term.crt ? nil : KeyShape(radius: width / 2))
+            key(true, term.crt ? keyHeight : keyHeight - 8, term.crt ? nil : term.cornered(KeyShape(radius: width / 2)))
             Spacer(minLength: 0)
             Text(term.crt ? title.uppercased() : title).font(term.font(term.crt ? 14 : 12)).foregroundColor(term.dim).lineLimit(1)
             Spacer(minLength: 0)
-            key(false, term.crt ? keyHeight : keyHeight - 8, term.crt ? nil : KeyShape(radius: width / 2))
+            key(false, term.crt ? keyHeight : keyHeight - 8, term.crt ? nil : term.cornered(KeyShape(radius: width / 2)))
         }
         .padding(term.crt ? 0 : 8)
         .frame(width: width, height: height)
-        .background(term.crt ? nil : KeyShape(radius: width / 2).fill(term.surface))
-        .overlay(term.crt ? nil : KeyShape(radius: width / 2).strokeBorder(term.paneBorder, lineWidth: term.borderWidth))
+        .background(term.crt ? nil : term.cornered(KeyShape(radius: width / 2)).fill(term.surface))
+        .overlay(term.crt ? nil : term.cornered(KeyShape(radius: width / 2)).strokeBorder(term.paneBorder, lineWidth: term.borderWidth))
     }
 }

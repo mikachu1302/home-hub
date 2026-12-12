@@ -177,7 +177,7 @@ fun RemoteButton(
 fun AppTile(name: String, modifier: Modifier = Modifier, current: Boolean = false) {
     val term = LocalTerm.current
     val p = term.palette
-    val shape: Shape = if (term.crt) RoundedCornerShape(0.dp) else RoundedCornerShape(percent = 30)
+    val shape: Shape = if (term.square) RoundedCornerShape(0.dp) else RoundedCornerShape(percent = 30)
     val logo = APP_LOGOS[name]
     Box(modifier.pane(shape, glowColor = if (current) p.action else null), contentAlignment = Alignment.Center) {
         if (logo != null) {

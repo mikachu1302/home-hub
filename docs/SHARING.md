@@ -12,7 +12,7 @@ own state never travels. This file is the contract; read it before adding any se
 | Class | What | Shared? | Examples |
 |---|---|---|---|
 | **Household** | describes the home | when the sender ticks it (on by default) | device list and addresses, output names, rooms, icons, output and room order, the IR Bridge address, the TV for volume and Wake-on-LAN |
-| **Preference** | how a person likes to use the app | when the sender ticks it (on by default); the receiver can still decline | list view ("By room"/"All", rows or grid), menu order and menu names, look (style, colours, scanlines), custom pages, switch layout, the remote's behaviour (haptics, smooth press, keep awake, theater, volume keys), the Android TV app shortcuts |
+| **Preference** | how a person likes to use the app | when the sender ticks it (on by default); the receiver can still decline | list view ("By room"/"All", rows or grid), menu order and menu names, look (style, colours, scanlines, corners, background, key and text size), custom pages, switch layout, the remote's behaviour (haptics, smooth press, keep awake, theater, volume keys), the Android TV app shortcuts |
 | **State** | what the app remembers about itself | never: copying it would only do odd things | the page that was open last, hints already shown, the paired Android TV sticks, the iPhone's app icon |
 | **Credential** | passwords, keys | only with "Include passwords" (see below) | the IR bridge login; later a Shelly password |
 
@@ -128,6 +128,10 @@ the same way, so the iOS app only has to register `homehub`.
 | `prefs.style` | `Crt` or `Glass` (docs/DESIGN.md) | unknown or missing → `Crt` |
 | `prefs.palette` | a palette id: `neon`, `dracula`, `synthwave`, `catppuccin`, `gruvbox`, `tokyo`, `nord`, `amber`, `matrix`, `pride` (fixed: `PaletteTest`) | missing → `neon`; an unknown id is kept and shown as `neon` |
 | `prefs.scanlines` | scanlines over the CRT style | missing → on |
+| `prefs.corners` | `auto` (follows the style), `round` or `square` | unknown or missing → `auto` |
+| `prefs.backdrop` | the screen behind the pages: `glow` (the Glass style's colour glows), `plain` (the palette's flat colour) or `black` | unknown or missing → `glow` |
+| `prefs.keySize` | `small`, `normal` or `large` (key heights ×0.88, ×1, ×1.14) | unknown or missing → `normal` |
+| `prefs.textSize` | `small`, `normal` or `large` (all text ×0.9, ×1, ×1.15, on top of the phone's own font size) | unknown or missing → `normal` |
 | `prefs.switchLayout` | `LIST` (rows) or `GRID` (compact cards, two to a row) on the Switches page | unknown or missing → `LIST` |
 | `prefs.remote` | Settings > Remote: `{"haptics", "smoothPress", "keepAwake", "theater", "tvVolume"}` (booleans) | a missing value takes its default (on, except `theater`); absent → this phone's stay |
 | `prefs.apps` | the Android TV page's app shortcuts in order: `[{"name", "link"}]` (link formats: docs/PROTOCOLS.md, tv-remote) | an entry without name or link is dropped; absent → this phone's stay |

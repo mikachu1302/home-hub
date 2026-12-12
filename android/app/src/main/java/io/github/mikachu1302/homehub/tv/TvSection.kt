@@ -71,12 +71,12 @@ fun TvSection(vm: RemoteViewModel, onAddApp: () -> Unit, onSwitchToTv: () -> Uni
 
 /** Connected while this page is shown and the app is started; closed when the page or the app goes away. */
 @Composable
-internal fun ConnectWhileVisible(vm: RemoteViewModel) {
+internal fun ConnectWhileVisible(vm: RemoteViewModel, statusOnly: Boolean = false) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> vm.onForeground() // no-op when not paired or already connecting
+                Lifecycle.Event.ON_START -> vm.onForeground(statusOnly) // no-op when not paired or already connecting
                 Lifecycle.Event.ON_STOP -> vm.onBackground()
                 else -> Unit
             }
@@ -112,7 +112,7 @@ private fun FindTvScreen(vm: RemoteViewModel, adding: Boolean) {
     var searching by rememberSaveable(adding) { mutableStateOf(adding) }
     FindFrame(if (adding) "Add a TV" else "No stick paired yet", if (adding) vm::cancelAddTv else null) {
         if (!searching) {
-            Text("Make sure the TV is on and on the same Wi-Fi, then look for it.")
+            Text("The TV must be on, on the same Wi-Fi.")
             TButton(onClick = { searching = true }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Find TVs") }
             return@FindFrame
         }
@@ -120,7 +120,7 @@ private fun FindTvScreen(vm: RemoteViewModel, adding: Boolean) {
         var tvs by remember { mutableStateOf(emptyList<Tv>()) }
         LaunchedEffect(Unit) { discoverTvs(context).collect { tvs = it } }
         if (tvs.isEmpty()) {
-            Text("Searching on the Wi-Fi… Make sure the TV is on and on the same network.")
+            Text("Searching… The TV must be on, on the same Wi-Fi.")
         } else {
             Text("Tap your TV to pair:")
             tvs.forEach { tv ->

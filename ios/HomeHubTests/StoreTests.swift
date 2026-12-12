@@ -20,7 +20,7 @@ final class StoreTests: XCTestCase {
         let tv = VolumeTv(name: "Lounge TV", host: "192.0.2.30", port: 38400, control: "/ctl/rc", mac: "02:00:5e:00:00:30")
         let h = Household(devices: [d], outputOrder: [outputKey(d.id, 0)], roomOrder: ["Aisle"], irBridge: "192.0.2.20", tv: tv)
         let page = CustomPage(id: "k3", title: "Movie night", sections: [PageSection([Block(.hdmi)])])
-        let p = Preferences(switchView: .all, menuOrder: ["TV"], menuNames: ["AMP": "Amp"], appearance: Appearance(style: .glass, palette: "nord", scanlines: false),
+        let p = Preferences(switchView: .all, menuOrder: ["TV"], menuNames: ["AMP": "Amp"], appearance: Appearance(style: .glass, palette: "nord", scanlines: false, corners: .square, backdrop: .black, keySize: .large, textSize: .small),
                             pages: [page], switchLayout: .grid, remote: RemoteBehaviour(haptics: false), apps: [AppLink(name: "YouTube", link: "https://www.youtube.com")])
         store.household = h
         store.preferences = p

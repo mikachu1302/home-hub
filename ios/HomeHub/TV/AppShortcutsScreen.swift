@@ -86,7 +86,7 @@ private struct CustomAppSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Add by link or package").font(term.font(22, bold: true)).foregroundColor(term.text)
-            Text("A web link, or a package name like com.netflix.ninja (opens its Play Store page: press OK on Open).")
+            Text("A web link or a package name, like com.netflix.ninja.")
                 .font(term.font(13)).foregroundColor(term.dim)
             TField(label: "Name", text: $name)
             TField(label: "Package name or link", text: $link, keyboard: .URL)

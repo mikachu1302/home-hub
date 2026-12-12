@@ -20,6 +20,10 @@ public enum SettingKey: String, CaseIterable {
     case style = "style"
     case palette = "palette"
     case scanlines = "scanlines"
+    case corners = "corners"
+    case backdrop = "backdrop"
+    case keySize = "key_size"
+    case textSize = "text_size"
     case pages = "pages"
     case switchLayout = "switch_layout"
     case lastPage = "last_page"
@@ -41,7 +45,7 @@ public enum SettingKey: String, CaseIterable {
     public var kind: Kind {
         switch self {
         case .devices, .outputOrder, .roomOrder, .irBridge, .tvAudio: return .household
-        case .switchView, .menuOrder, .menuNames, .style, .palette, .scanlines, .pages, .switchLayout,
+        case .switchView, .menuOrder, .menuNames, .style, .palette, .scanlines, .corners, .backdrop, .keySize, .textSize, .pages, .switchLayout,
              .tvApps, .tvHaptics, .tvSmoothPress, .tvKeepAwake, .tvTheater, .tvVolume: return .preference
         case .lastSection, .backHint, .lastPage, .tvPaired, .tvActive, .appIcon: return .state
         }

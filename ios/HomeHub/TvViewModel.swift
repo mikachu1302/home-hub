@@ -468,10 +468,10 @@ final class TvViewModel: ObservableObject, TvRemoteKeys, TvTargets {
         } catch is NotLanError {
             return .failed("The TV's address is not on your home network.")
         } catch let e as NWError {
-            if case .tls = e { return .failed("The TV closed the secure connection: it does not accept this certificate.") }
-            return .failed("Can't reach the TV. It must be on (wake it first) and on the same network.")
+            if case .tls = e { return .failed("The TV rejected the certificate.") }
+            return .failed("Can't reach the TV. It must be on, on the same Wi-Fi.")
         } catch {
-            return .failed("Can't reach the TV. It must be on (wake it first) and on the same network.")
+            return .failed("Can't reach the TV. It must be on, on the same Wi-Fi.")
         }
     }
 

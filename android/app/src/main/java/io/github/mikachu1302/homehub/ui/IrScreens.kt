@@ -133,7 +133,7 @@ private fun AmpGroup(ready: Boolean, onPress: (IrKey, Boolean) -> Unit) {
             if (term.crt) {
                 IrKeyButton(AmpKeys.mute, "MUTE", "speaker-off", ready, onPress, Modifier.width(width).height(mute))
             } else {
-                IrKeyButton(AmpKeys.mute, "MUTE", "speaker-off", ready, onPress, Modifier.size(mute), shape = CircleShape)
+                IrKeyButton(AmpKeys.mute, "MUTE", "speaker-off", ready, onPress, Modifier.size(mute), shape = cornered(CircleShape))
             }
         }
         InputRocker(AmpKeys.inputNext, AmpKeys.inputPrevious, ready, onPress, width, rocker + gap + mute)
@@ -158,14 +158,14 @@ private fun InputRocker(next: IrKey, previous: IrKey, enabled: Boolean, onPress:
         }
     } else {
         Column(
-            Modifier.width(width).height(height).pane(RoundedCornerShape(width / 2)).padding(6.dp),
+            Modifier.width(width).height(height).pane(cornered(RoundedCornerShape(width / 2))).padding(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            RemoteButton(next.label, Modifier.fillMaxWidth().height(keyHeight - 8.dp), enabled = enabled, shape = RoundedCornerShape(width / 2), onPress = { onPress(next, false) }) {
+            RemoteButton(next.label, Modifier.fillMaxWidth().height(keyHeight - 8.dp), enabled = enabled, shape = cornered(RoundedCornerShape(width / 2)), onPress = { onPress(next, false) }) {
                 Glyph("up", it, Modifier.size(28.dp), 2.4f)
             }
             Text("Input", color = p.dim, fontSize = 11.sp, maxLines = 1)
-            RemoteButton(previous.label, Modifier.fillMaxWidth().height(keyHeight - 8.dp), enabled = enabled, shape = RoundedCornerShape(width / 2), onPress = { onPress(previous, false) }) {
+            RemoteButton(previous.label, Modifier.fillMaxWidth().height(keyHeight - 8.dp), enabled = enabled, shape = cornered(RoundedCornerShape(width / 2)), onPress = { onPress(previous, false) }) {
                 Glyph("down", it, Modifier.size(28.dp), 2.4f)
             }
         }
@@ -207,7 +207,7 @@ fun HdmiScreen(title: String, ready: Boolean, status: IrStatus?, onPress: (IrKey
 
 /** The last key's fate in one line: a mark and words, not colour alone. */
 fun irStatusText(status: IrStatus?, ready: Boolean): String = when (status) {
-    null -> if (ready) "Through the IR Bridge" else "IR Bridge not set up yet"
+    null -> if (ready) "" else "IR Bridge not set up"
     is IrStatus.Sending -> "Sending ${status.key.label}…"
     is IrStatus.Sent ->
         "✓ ${status.key.label} sent · " + if (status.ms < SLOW_MS) "${status.ms} ms" else "slow (%.1f s)".format(status.ms / 1000.0)
@@ -278,12 +278,12 @@ private fun Rocker(
         }
     } else {
         Column(
-            Modifier.width(width).height(height).pane(RoundedCornerShape(width / 2)).padding(8.dp),
+            Modifier.width(width).height(height).pane(cornered(RoundedCornerShape(width / 2))).padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Key(up, "+", Modifier.fillMaxWidth().height(keyHeight - 8.dp), RoundedCornerShape(width / 2))
+            Key(up, "+", Modifier.fillMaxWidth().height(keyHeight - 8.dp), cornered(RoundedCornerShape(width / 2)))
             Text(title, color = p.dim, fontSize = 12.sp, maxLines = 1)
-            Key(down, "−", Modifier.fillMaxWidth().height(keyHeight - 8.dp), RoundedCornerShape(width / 2))
+            Key(down, "−", Modifier.fillMaxWidth().height(keyHeight - 8.dp), cornered(RoundedCornerShape(width / 2)))
         }
     }
 }

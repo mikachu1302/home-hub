@@ -378,9 +378,9 @@ class TvViewModel(app: Application) : AndroidViewModel(app), TvRemoteKeys, TvTar
             } catch (_: NotLanException) {
                 TvPairingUi.Failed("The TV's address is not on your home network.")
             } catch (_: SSLException) {
-                TvPairingUi.Failed("The TV closed the secure connection: it does not accept this certificate.")
+                TvPairingUi.Failed("The TV rejected the certificate.")
             } catch (_: Exception) {
-                TvPairingUi.Failed("Can't reach the TV. It must be on (wake it first) and on the same network.")
+                TvPairingUi.Failed("Can't reach the TV. It must be on, on the same Wi-Fi.")
             }
         }
     }

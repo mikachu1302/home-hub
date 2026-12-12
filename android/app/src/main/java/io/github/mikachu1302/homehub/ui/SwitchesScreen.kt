@@ -288,7 +288,7 @@ private fun OutputCard(o: OutputUi, showRoom: Boolean, onToggle: () -> Unit, onE
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val iconShape = if (term.crt) term.controlShape else CircleShape
+            val iconShape = if (term.square) term.controlShape else CircleShape
             Box(
                 Modifier.size(36.dp)
                     .background(if (on) p.primary.copy(alpha = 0.16f) else p.bg, iconShape)
@@ -338,7 +338,7 @@ fun OutputRow(o: OutputUi, showRoom: Boolean, onToggle: () -> Unit, onEdit: (() 
         Modifier.fillMaxWidth().pane(glowColor = if (on) p.primary.copy(alpha = 0.6f) else null).padding(Dimens.rowPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val iconShape = if (term.crt) term.controlShape else CircleShape
+        val iconShape = if (term.square) term.controlShape else CircleShape
         Box(
             Modifier.size(Dimens.iconBox)
                 .background(if (on) p.primary.copy(alpha = 0.16f) else p.bg, iconShape)
@@ -380,7 +380,7 @@ fun OutputRow(o: OutputUi, showRoom: Boolean, onToggle: () -> Unit, onEdit: (() 
             Modifier.width(Dimens.toggleWidth).height(Dimens.buttonHeight + 4.dp),
             enabled = !o.busy && o.reachable,
             active = on,
-            shape = if (term.crt) null else RoundedCornerShape(26.dp),
+            shape = if (term.square) null else RoundedCornerShape(26.dp),
             onClick = onToggle,
         ) { color ->
             Text(
@@ -440,7 +440,7 @@ private fun TimerSheet(
                 HorizontalDivider()
                 TimerBlock("Auto-on", "Turns on this long after it was switched off", autoOn, { autoOn = it }, onDelay) { onDelay = it }
                 Text(
-                    "Saved on the device: works without this app and without internet.",
+                    "Saved on the device; runs without the app.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -520,7 +520,7 @@ private fun ConnectionProblem(onRetry: () -> Unit) {
         Column(Modifier.padding(Dimens.rowPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("⚠ Can't reach the devices", color = p.warn, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "Check the Wi-Fi, or the VPN when you are away. The app keeps trying every few seconds.",
+                "Check the Wi-Fi or VPN. Retrying every few seconds.",
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

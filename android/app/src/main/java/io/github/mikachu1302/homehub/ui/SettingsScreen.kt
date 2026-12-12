@@ -20,6 +20,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.mikachu1302.homehub.core.Appearance
+import io.github.mikachu1302.homehub.core.Backdrop
+import io.github.mikachu1302.homehub.core.Corners
+import io.github.mikachu1302.homehub.core.KeySize
+import io.github.mikachu1302.homehub.core.TextSize
 import io.github.mikachu1302.homehub.core.UiStyle
 import io.github.mikachu1302.homehub.core.Section
 import io.github.mikachu1302.homehub.tv.AppShortcutsScreen
@@ -185,7 +189,7 @@ private fun DevicesPage(vm: HomeViewModel) {
         enabled = !vm.discovering,
         modifier = Modifier.fillMaxWidth().height(52.dp),
     ) { Text(if (vm.discovering) "Searching…" else "Find devices") }
-    InfoText("At home, on the Wi-Fi. Give devices fixed addresses in the router.")
+    InfoText("Home Wi-Fi only. Fixed addresses in the router keep them found.")
     if (vm.devices.isNotEmpty()) {
         Section("Shelly · ${vm.devices.size} devices, ${vm.devices.sumOf { it.channels }} outputs")
         SectionCard {
@@ -211,7 +215,7 @@ private fun BridgePage(vm: HomeViewModel) {
         Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (vm.irBridge.isBlank()) {
                 Text("Not set up", fontWeight = FontWeight.Medium)
-                InfoText("Sends the IR codes for amplifier, TV and HDMI Switch.")
+                InfoText("Sends the IR codes for the amplifier and the HDMI Switch.")
             } else {
                 Text(vm.irBridge, fontWeight = FontWeight.Medium)
                 InfoText(vm.bridgeLogin?.let { "Login: ${it.user}" } ?: "No login")
@@ -326,7 +330,7 @@ private fun InfoText(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun BackButton(onClick: () -> Unit) {
     val term = LocalTerm.current
-    val shape = if (term.crt) term.controlShape else CircleShape
+    val shape = if (term.square) term.controlShape else CircleShape
     Box(
         Modifier
             .size(52.dp)
@@ -340,7 +344,7 @@ private fun BackButton(onClick: () -> Unit) {
     }
 }
 
-/** Style (two cards), scanlines for the CRT style, and the palettes: tv-remote's appearance section, without app icons. */
+/** Style (two cards), scanlines for the CRT style, corners, background, key and text size, and the palettes: tv-remote's appearance section, without app icons. */
 @Composable
 private fun AppearanceSection(look: Appearance, onChange: ((Appearance) -> Appearance) -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -379,6 +383,20 @@ private fun AppearanceSection(look: Appearance, onChange: ((Appearance) -> Appea
         }
     }
 
+    Section("Corners")
+    ChoiceRow(Corners.entries, look.corners, { it.label }) { c -> onChange { it.copy(corners = c) } }
+    InfoText("Auto follows the style: square for Neon CRT, round for Glass.")
+
+    Section("Background")
+    ChoiceRow(Backdrop.entries, look.backdrop, { it.label }) { b -> onChange { it.copy(backdrop = b) } }
+    InfoText("Glow only shows in the Glass style. Black saves battery on OLED screens.")
+
+    Section("Key size")
+    ChoiceRow(KeySize.entries, look.keySize, { it.label }) { k -> onChange { it.copy(keySize = k) } }
+
+    Section("Text size")
+    ChoiceRow(TextSize.entries, look.textSize, { it.label }) { t -> onChange { it.copy(textSize = t) } }
+
     Section("Colors")
     Palettes.all.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -388,6 +406,33 @@ private fun AppearanceSection(look: Appearance, onChange: ((Appearance) -> Appea
                 }
             }
             if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+/** A row of equal cards, one per choice, the selected one marked with a check (and spoken as selected). */
+@Composable
+private fun <T> ChoiceRow(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val term = LocalTerm.current
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items.forEach { item ->
+            val on = item == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(term.controlShape)
+                    .border(if (on) 2.dp else 1.dp, if (on) colors.primary else colors.outline, term.controlShape)
+                    .semantics { contentDescription = label(item) + if (on) ", selected" else ""; role = Role.RadioButton }
+                    .clickable { onSelect(item) },
+            ) {
+                // The check sits under the label, so even the largest text has the whole width.
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(label(item), fontWeight = FontWeight.Bold, color = if (on) colors.primary else colors.onSurface, fontSize = 15.sp, maxLines = 1)
+                    Box(Modifier.height(18.dp)) { if (on) Glyph("check", colors.primary, Modifier.size(18.dp), strokeWidth = 2.8f) }
+                }
+            }
         }
     }
 }
@@ -490,7 +535,7 @@ private fun BridgeDialog(
                 ) { Text(if (checking) "Checking…" else "Check") }
                 result?.let { CheckResult(it) }
                 Text(
-                    "User and password: web_username and web_password from its firmware.",
+                    "From the firmware: web_username and web_password.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

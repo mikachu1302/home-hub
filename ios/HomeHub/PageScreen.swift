@@ -255,22 +255,22 @@ struct BlockView: View {
         case .ampVolume:
             HStack(spacing: gap) {
                 IrRepeatKey(key: AmpKeys.volumeDown, text: "−")
-                IrKeyButton(key: AmpKeys.mute, crtText: "MUTE", glyph: "speaker-off", height: 64)
+                IrKeyButton(key: AmpKeys.mute, crtText: "MUTE", glyph: "speaker-off", height: term.key(64))
                 IrRepeatKey(key: AmpKeys.volumeUp, text: "+")
             }
         case .ampKeys:
             HStack(spacing: gap) {
-                IrKeyButton(key: AmpKeys.power, crtText: "PWR", glyph: "power", height: 60).frame(maxWidth: .infinity)
-                IrKeyButton(key: AmpKeys.inputPrevious, crtText: "‹ INPUT", glyph: nil, height: 60, glassText: "‹ Input").frame(maxWidth: .infinity)
-                IrKeyButton(key: AmpKeys.inputNext, crtText: "INPUT ›", glyph: nil, height: 60, glassText: "Input ›").frame(maxWidth: .infinity)
+                IrKeyButton(key: AmpKeys.power, crtText: "PWR", glyph: "power", height: term.key(60)).frame(maxWidth: .infinity)
+                IrKeyButton(key: AmpKeys.inputPrevious, crtText: "‹ INPUT", glyph: nil, height: term.key(60), glassText: "‹ Input").frame(maxWidth: .infinity)
+                IrKeyButton(key: AmpKeys.inputNext, crtText: "INPUT ›", glyph: nil, height: term.key(60), glassText: "Input ›").frame(maxWidth: .infinity)
             }
         case .hdmi:
             HStack(spacing: gap) {
                 ForEach(Array(HdmiKeys.inputs.enumerated()), id: \.offset) { i, key in
-                    IrKeyButton(key: key, crtText: "\(i + 1)", glyph: nil, height: 60, fontSize: 22,
+                    IrKeyButton(key: key, crtText: "\(i + 1)", glyph: nil, height: term.key(60), fontSize: 22,
                                 tint: term.palette.stripes != nil ? term.accent(i) : nil)
                 }
-                IrKeyButton(key: HdmiKeys.next, crtText: "NEXT", glyph: nil, height: 60, glassText: "Next", look: .primary)
+                IrKeyButton(key: HdmiKeys.next, crtText: "NEXT", glyph: nil, height: term.key(60), glassText: "Next", look: .primary)
                     .frame(width: 72)
             }
         default:
@@ -291,7 +291,7 @@ private struct ActionKey: View {
         let running = vm.actionRun.map { $0.actionId == action.id && !$0.done } == true
         let steps = action.steps.map { s in stepTitle(s) { key in vm.outputs.first { $0.key == key }?.name } }.joined(separator: " · ")
         VStack(alignment: .leading, spacing: 6) {
-            KeyButton(description: "Run \(action.name)" + (steps.isEmpty ? ", no steps yet" : ": \(steps)"), height: 64, look: .primary,
+            KeyButton(description: "Run \(action.name)" + (steps.isEmpty ? ", no steps yet" : ": \(steps)"), height: term.key(64), look: .primary,
                       identifier: "action-" + action.name, onClick: { vm.runAction(action, tv: tvVm, hisense: hisense) }) { color in
                 let name = running ? "\(action.name) …" : action.name
                 Text(term.crt ? name.uppercased() : name).font(term.font(18, bold: !term.crt)).foregroundColor(color).lineLimit(1)
@@ -528,7 +528,7 @@ private struct ActionEditor: View {
             case .wait:
                 PickList(rows: waitRows())
             case .tvInput:
-                if tvSources.isEmpty { TText("Open the TV page once with the TV on: it then lists its inputs.", color: term.dim) }
+                if tvSources.isEmpty { TText("Open the TV page with the TV on to list its inputs.", color: term.dim) }
                 PickList(rows: inputRows())
             }
         }
@@ -557,7 +557,7 @@ private struct ActionEditor: View {
                 }
             }
             TButton(action: { pick = .kind }) { Text("+ Step").frame(maxWidth: .infinity, minHeight: 44) }
-            TText("Amp power toggles: run it when the amp is off. TV on and off check the TV first.", size: 12, color: term.dim)
+            TText("Amp power toggles: run it with the amp off.", size: 12, color: term.dim)
         }
     }
 

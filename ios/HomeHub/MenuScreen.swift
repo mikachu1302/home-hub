@@ -64,6 +64,9 @@ struct MenuScreen: View {
             }
         }
         .modifier(PollDevices(withConfig: false))
+        // The status lines come from the TVs themselves: connected while the menu is open, nothing is sent.
+        .modifier(ConnectWhileVisible(enabled: !editing, statusOnly: true))
+        .modifier(ConnectTvWhileVisible(enabled: !editing))
         .backHandler(enabled: editing) { editing = false }
     }
 
@@ -76,21 +79,21 @@ struct MenuScreen: View {
                 TButton(kind: .text, action: { deleting = id }) { Text("Delete").foregroundColor(term.warn) }
             }
         }
-        TText("Drag the handle to move. A name is also the page's title. Your own pages can be deleted.", size: 12, color: term.dim)
+        TText("Drag to reorder.", size: 12, color: term.dim)
             .frame(maxWidth: .infinity, alignment: .leading)
         TButton(kind: .outlined, action: {
             let page = vm.newPage()
             editing = false
             vm.openPage(page.id)
         }) { Text("+ New page").frame(maxWidth: .infinity, minHeight: 44) }
-        TText("Build your own page from blocks: amplifier, TV, Android TV, HDMI Switch, switches, actions.", size: 12, color: term.dim)
+        TText("Put keys from any device on one page.", size: 12, color: term.dim)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var entries: some View {
         let switches = switchesSummary(vm, term)
-        let bridgeLine = vm.irBridge.isEmpty ? "IR Bridge not set up yet" : "Through the IR Bridge"
-        let tvLine = hisense.paired && hisense.certificate != nil ? "Paired · over the network" : "Not set up yet"
+        // The IR bridge is one-way: nothing to report for the amplifier and the HDMI Switch once it is set up.
+        let bridgeLine = vm.irBridge.isEmpty ? "IR Bridge not set up" : ""
         ForEach(Array(vm.menu.enumerated()), id: \.element) { index, id in
             if let page = vm.pages.first(where: { pageMenuId($0) == id }) {
                 MenuEntry(title: page.title, glyph: "pad", line: pageLine(page), lineColor: term.dim, iconColor: term.accent(index)) { vm.openPage(page.id) }
@@ -99,8 +102,8 @@ struct MenuScreen: View {
                     switch section {
                     case .switches: return switches
                     case .amp, .hdmi: return (bridgeLine, term.dim)
-                    case .tvIr: return (tvLine, term.dim)
-                    case .tv: return (tvVm.paired.map { "Paired with \($0.name)" } ?? "No stick paired yet", term.dim)
+                    case .tvIr: return hisense.paired && hisense.certificate != nil ? hisenseLine(hisense.link, hisense.state, term) : ("Not set up yet", term.dim)
+                    case .tv: return tvVm.paired != nil ? stickLine(tvVm.link, tvVm.tvState, term) : ("No stick paired yet", term.dim)
                     default: return ("", term.dim)
                     }
                 }()
@@ -119,9 +122,40 @@ struct MenuScreen: View {
     }
 }
 
+/// The Hisense TV's menu line, from what it reports (core/Vidaa): never a guess from a key that was sent.
+func hisenseLine(_ link: TvLink, _ state: VidaaTvState, _ term: TermTheme) -> (String, Color) {
+    switch link {
+    case .connected:
+        if state.on == false { return ("Standby", term.dim) }
+        let parts = ["On", state.showing, state.volume.map { "Vol \($0)" }].compactMap { $0 }
+        return (parts.joined(separator: " · "), term.primary)
+    case .retrying: return ("Not reachable", term.dim)
+    case .pairAgain: return ("⚠ Pair again", term.warn)
+    case .certificateChanged: return ("⚠ Certificate changed", term.warn)
+    case .connecting, .idle: return ("Connecting…", term.dim)
+    }
+}
+
+/// The Android TV stick's menu line, from what the stick reports.
+func stickLine(_ link: Link, _ state: TvState, _ term: TermTheme) -> (String, Color) {
+    switch link {
+    case .connected:
+        switch state.on {
+        case .some(false): return ("Off", term.dim)
+        case .some(true):
+            let parts = ["On", state.appPackage.map { shortcutForPackage($0, label: state.appLabel).name }].compactMap { $0 }
+            return (parts.joined(separator: " · "), term.primary)
+        case .none: return ("Connected", term.dim)
+        }
+    case .retrying: return ("Not reachable", term.dim)
+    case .pinChanged: return ("⚠ Certificate changed", term.warn)
+    case .connecting, .idle: return ("Connecting…", term.dim)
+    }
+}
+
 /// A custom page's menu line: what it holds, by device.
 func pageLine(_ page: CustomPage) -> String {
-    if page.blocks.isEmpty { return "Empty · open it to add blocks" }
+    if page.blocks.isEmpty { return "Empty" }
     var seen = [String]()
     for b in page.blocks {
         let t = b.kind.title.components(separatedBy: " · ").first ?? b.kind.title
@@ -159,25 +193,27 @@ private struct MenuEntry: View {
                 if !term.crt {
                     Glyph(name: glyph, color: iconColor, size: 22)
                         .frame(width: Dimens.iconBox, height: Dimens.iconBox)
-                        .background(Circle().fill(term.surface))
-                        .overlay(Circle().strokeBorder(term.palette.stripes != nil ? iconColor.opacity(0.55) : term.primary.opacity(0.30), lineWidth: 1))
+                        .background(term.cornered(.round).fill(term.surface))
+                        .overlay(term.cornered(.round).strokeBorder(term.palette.stripes != nil ? iconColor.opacity(0.55) : term.primary.opacity(0.30), lineWidth: 1))
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(term.font(term.crt ? 22 : 19, bold: !term.crt)).foregroundColor(term.text).lineLimit(1)
-                    Text(term.crt ? line.uppercased() : line).font(term.font(13)).foregroundColor(lineColor).lineLimit(1)
-                        .textGlow(lineColor, on: term.crt && lineColor == term.primary)
+                    if !line.isEmpty {
+                        Text(term.crt ? line.uppercased() : line).font(term.font(13)).foregroundColor(lineColor).lineLimit(1)
+                            .textGlow(lineColor, on: term.crt && lineColor == term.primary)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Glyph(name: "right", color: term.primary, size: 22, strokeWidth: 2.6)
             }
-            .padding(.horizontal, Dimens.rowPadding).padding(.vertical, 12)
+            .padding(.horizontal, Dimens.rowPadding).padding(.vertical, term.crt ? 6 : 12)
             .frame(maxWidth: .infinity, minHeight: Dimens.menuEntryHeight)
             .pane()
             .contentShape(term.controlShape)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(line)")
+        .accessibilityLabel(line.isEmpty ? title : "\(title), \(line)")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("menu-" + title)
     }
