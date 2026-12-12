@@ -1,6 +1,6 @@
 # Home Hub auf dem iPhone installieren
 
-Anleitung für ein iPhone (zum Beispiel das iPhone 13 mini) mit einem MacBook. Es kostet nichts.
+Anleitung für ein iPhone (zum Beispiel das iPhone 13 mini) mit einem MacBook oder einem Windows-PC (siehe „Statt des MacBooks: ein Windows-PC“). Es kostet nichts.
 Stand: 12. Dezember 2026, nach der AltStore-Dokumentation (Links ganz unten). Übernommen aus der Anleitung von TV Remote.
 
 ## Worum es geht
@@ -21,7 +21,7 @@ neu mit dem Stick.
 ## Das brauchst du
 
 - iPhone mit **iOS 16 oder neuer** (Einstellungen → Allgemein → Info → iOS-Version)
-- MacBook mit **macOS 11 oder neuer**
+- MacBook mit **macOS 11 oder neuer** (oder ein Windows-PC, siehe unten)
 - das Kabel zwischen iPhone und MacBook (nur für die Einrichtung)
 - eine Apple-ID. Am sichersten ist eine **zusätzliche, nur dafür angelegte Apple-ID** (kostenlos auf appleid.apple.com).
   Die Zugangsdaten gehen nur an Apple, trotzdem muss deine Haupt-ID nicht dabei sein.
@@ -100,7 +100,7 @@ Die App ist auf Englisch.
 
 Die App läuft 7 Tage ab der Installation oder dem letzten Auffrischen. Damit sie nicht abläuft:
 
-- **MacBook einschalten**, AltServer läuft (Symbol in der Menüleiste), iPhone und MacBook im **selben WLAN**.
+- **MacBook einschalten**, AltServer läuft (Symbol in der Menüleiste), iPhone und MacBook im **selben WLAN**. (Mit einem Windows-PC: AltServer läuft, Symbol in der Taskleiste.)
 - In **AltStore** am iPhone **„My Apps" → „Refresh All"** antippen. Ist in AltStore (Reiter „Settings") **„Background
   Refresh"** eingeschaltet, wacht AltStore von Zeit zu Zeit von selbst auf und frischt die Apps auf, sobald das MacBook
   erreichbar ist. Dafür muss auch die iOS-Hintergrundaktualisierung für AltStore an sein (Einstellungen → Allgemein →
@@ -110,6 +110,47 @@ Die App läuft 7 Tage ab der Installation oder dem letzten Auffrischen. Damit si
 
 Eine neue Version der App installierst du genauso wie in Schritt 4: die neue Datei laden und über „+" installieren. Sie
 ersetzt die alte; Einstellungen und Kopplung bleiben normalerweise erhalten.
+
+## Statt des MacBooks: ein Windows-PC
+
+Ein Windows-PC, der zu Hause im selben WLAN ist und ohnehin immer läuft, kann die Aufgabe des MacBooks übernehmen: Er
+signiert die App einmal pro Woche neu. AltServer für Windows gibt es von AltStore selbst. Laut den Versionshinweisen
+unterstützt es seit **Version 1.8 (September 2026) auch ARM-Prozessoren** (zum Beispiel Snapdragon). Auf einem ARM-PC
+ist es für Home Hub noch **nicht ausprobiert**.
+
+Einmalig am PC (nach der AltStore-Anleitung für Windows, Links unten):
+
+1. **iTunes** aus dem Microsoft Store installieren. iCloud ist laut der aktuellen Anleitung nicht mehr nötig. Klappt die
+   Anmeldung später nicht, hilft laut AltStore-Fehlersuche, iTunes und iCloud stattdessen direkt von apple.com zu
+   installieren (nicht aus dem Store) und die Store-Versionen zu löschen.
+2. **AltServer für Windows** von altstore.io laden (`AltInstaller.zip`), entpacken und `Setup.exe` ausführen.
+3. AltServer **als Administrator** starten (Windows-Suche „AltServer“ → „Als Administrator ausführen“). Fragt Windows
+   nach dem Zugriff auf **private Netzwerke**: erlauben. AltServer erscheint als Symbol in der Taskleiste (unten rechts).
+4. Das iPhone **per Kabel** anschließen, entsperren und „Diesem Computer vertrauen“ antippen. In **iTunes** mit der
+   Apple-ID anmelden und für das iPhone **„Mit diesem iPhone über WLAN synchronisieren“** einschalten („Wi-Fi sync“,
+   danach „Anwenden“). Ohne das findet AltServer das iPhone später nicht über das WLAN.
+5. Auf das **AltServer-Symbol** in der Taskleiste klicken → **„Install AltStore“** → das iPhone wählen → mit **derselben
+   Apple-ID wie bisher** anmelden (Zugangsdaten gehen nur an Apple). Wenn die Meldung „Installation Succeeded“ kommt,
+   fertig; das iPhone danach einmal neu starten, falls AltStore nicht auftaucht.
+6. Auf dem iPhone prüfen, wie in Schritt 3: **Vertrauen** unter VPN & Geräteverwaltung und der **Entwicklermodus**.
+
+Danach genau wie beim MacBook (Schritt 4 bis 6): neue Versionen über „+“ in AltStore installieren, einmal pro Woche
+auffrischen. Der PC muss dafür an sein, AltServer laufen (nach einem Neustart des PCs AltServer wieder als Administrator
+starten; ein Autostart ist nicht ausprobiert) und beide Geräte im selben WLAN sein.
+
+**Wechsel vom MacBook auf den PC:** AltServer legt pro Computer ein eigenes Signierzertifikat an und ersetzt dabei ein
+älteres derselben Apple-ID. Apps, die mit dem alten Zertifikat signiert wurden, lassen sich danach unter Umständen erst
+wieder öffnen, nachdem der neue AltServer sie aufgefrischt hat („My Apps“ → „Refresh All“). Die Daten bleiben dabei
+normalerweise erhalten, **geprüft ist das hier nicht**. Deshalb:
+- den Wechsel gleich **nach einem erfolgreichen Auffrischen** machen, nicht kurz vor Ablauf der 7 Tage,
+- dieselbe Apple-ID benutzen (mit einer anderen wäre es eine zweite, getrennte Installation ohne die Daten),
+- die App **nicht löschen**, auch wenn sie sich kurz nicht öffnen lässt, sondern in AltStore auffrischen (lässt sich
+  AltStore selbst nicht öffnen: im AltServer des PCs „Install AltStore“ noch einmal wählen),
+- das neue Home Hub erst installieren, wenn der Wechsel geklappt hat.
+
+Fehlersuche am PC: Windows-Firewall (private Netzwerke erlaubt?), „Wi-Fi sync“ in iTunes an, AltServer als
+Administrator gestartet, Datum und Uhrzeit des PCs stimmen, AltServer auf dem neuesten Stand (die Versionshinweise nennen
+Windows-Korrekturen zu Fehler -22410 und zu wiederholten Zwei-Faktor-Abfragen).
 
 ## Grenzen der kostenlosen Apple-ID
 
@@ -141,6 +182,7 @@ der Meldung schicken, dann lässt sich das schnell beheben.
 ## Quellen
 
 - AltStore, Installation unter macOS: https://faq.altstore.io/altstore-classic/how-to-install-altstore-macos
+- AltStore, Installation unter Windows: https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows
 - AltStore, Grundlagen, Auffrischen und Grenzen: https://faq.altstore.io/altstore-classic/your-altstore
 - AltStore, App-IDs: https://faq.altstore.io/altstore-classic/app-ids
 - AltStore, Fehlersuche: https://faq.altstore.io/altstore-classic/troubleshooting-guide

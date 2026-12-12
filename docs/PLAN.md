@@ -311,9 +311,10 @@ voice search, importing the Android phone's QR code with the Camera app, the app
 - [ ] Later (the user's call, 2026-12-10, not urgent): a release build signed with Home Hub's own key, the key backed
       up outside the laptop, so a lost debug key never costs the settings.
 - **iPhone:** the unsigned IPA from CI on the same release, installed with AltStore and a free Apple ID. The app
-  expires after 7 days unless AltStore refreshes it over Wi-Fi from the MacBook; settings and the pairing survive.
+  expires after 7 days unless AltStore refreshes it over Wi-Fi from a computer running AltServer (a MacBook or a Windows PC,
+  also ARM; docs/iPhone-Installation.md); settings and the pairing survive.
   If the weekly refresh turns out to be annoying: a paid Apple developer account (TestFlight builds last 90 days,
-  no MacBook, and the multicast entitlement becomes possible).
+  no computer, and the multicast entitlement becomes possible).
 - **Releases:** the IPA is attached to a GitHub release; one version number for both apps; a tag only when the user
   asks. v0.1.0 (2026-12-10): a draft release with the first iPhone IPA, to be published once it works on the iPhone.
   v0.2.0 (2026-12-12): the TV page over the network, the Look options, status lines in the menu; also a draft with the IPA.
