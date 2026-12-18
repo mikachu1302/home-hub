@@ -34,7 +34,7 @@ Stored in tv-remote's own preferences file "tv" and classified in `SettingKeys` 
 (the user's call):
 
 - **Household:** the TV for volume and Wake-on-LAN (Settings > TV: name, address, UPnP port and control path, MAC).
-- **Preferences:** Settings > Remote (haptics, smooth press, keep awake, theater mode, "volume keys control the TV")
+- **Preferences:** Settings > Remote (haptics, smooth press, keep awake, theater mode, what the volume keys control: `tvVolume` and `ampVolume`, shown as one choice Amplifier / TV / Stick)
   and the app shortcuts of the Android TV page.
 - **State, never shared:** the paired sticks and the one in use. A pairing is bound to this phone's key in the
   Keystore, so every phone pairs with the stick itself; a shared custom page with Android TV blocks asks for that.
@@ -120,7 +120,7 @@ the same way, so the iOS app only has to register `homehub`.
 | `outputOrder` | output keys `<device id>/<channel>` | shared order first, local-only keys after it |
 | `roomOrder` | room names | shared order first, local rooms not in it after (compared ignoring case) |
 | `irBridge` | the IR bridge's address (household part; left out when not set up) | replaces this phone's bridge address; absent → kept |
-| `tv` | the TV for volume and Wake-on-LAN (household part; left out when not set up): `{"name", "host", "port", "control", "mac"?}` | replaces this phone's; without `host`, a port in 1–65535 or `control` it is dropped; absent → kept |
+| `tv` | the TV for volume and Wake-on-LAN (household part; left out when not set up): `{"name", "host", "port", "control", "mac"?}` | replaces this phone's; without `host` it is dropped, and so is one with only one of a port in 1–65535 and `control`; with neither (`"port": 0, "control": ""`) it is a TV known by its remote alone (no UPnP volume); absent → kept |
 | `prefs` | the sender's preferences; optional (left out by the sender, or a link from the first version) | replace this phone's preferences only if the receiver agrees |
 | `prefs.switchView` | `ROOMS` or `ALL` | unknown value → `ROOMS` |
 | `prefs.menuOrder` | menu sections as `Section` names (`SWITCHES`, `AMP`, `TV`, `TV_IR`, `HDMI`) and custom pages (`page:<id>`) | unknown ids are ignored; sections not listed come last; missing → default order |
@@ -133,7 +133,7 @@ the same way, so the iOS app only has to register `homehub`.
 | `prefs.keySize` | `small`, `normal` or `large` (key heights ×0.88, ×1, ×1.14) | unknown or missing → `normal` |
 | `prefs.textSize` | `small`, `normal` or `large` (all text ×0.9, ×1, ×1.15, on top of the phone's own font size) | unknown or missing → `normal` |
 | `prefs.switchLayout` | `LIST` (rows) or `GRID` (compact cards, two to a row) on the Switches page | unknown or missing → `LIST` |
-| `prefs.remote` | Settings > Remote: `{"haptics", "smoothPress", "keepAwake", "theater", "tvVolume"}` (booleans) | a missing value takes its default (on, except `theater`); absent → this phone's stay |
+| `prefs.remote` | Settings > Remote: `{"haptics", "smoothPress", "keepAwake", "theater", "tvVolume", "ampVolume"}` (booleans; `ampVolume` since 2026-12-18, absent → off) | a missing value takes its default (on, except `theater`); absent → this phone's stay |
 | `prefs.apps` | the Android TV page's app shortcuts in order: `[{"name", "link"}]` (link formats: docs/PROTOCOLS.md, tv-remote) | an entry without name or link is dropped; absent → this phone's stay |
 | `prefs.pages` | custom pages: `[{"id", "title", "sections": [{"blocks": [{"kind", "output"?}]}]}]` (a page swipes between its sections); `kind` is a `BlockKind` id, `output` (switch blocks only) an output key; an action block (`kind` `action`) has `id`, `name` and `steps`: `[{"do": "stick_on" | "stick_off" | "tv_wake" | "tv_off" | "tv_input" | "tv_key" | "ir" | "switch_on" | "switch_off" | "wait", "key"?, "name"?, "output"?, "seconds"?}]` (`key`: a bridge button name (`ir`), the TV's own input id (`tv_input`) or a TV key code (`tv_key`); `name`: the input's label, only for showing; `output`: an output key; `seconds`: 1–60; `tv_wake` means "TV on"). Their menu place is `page:<id>` in `prefs.menuOrder` | a page without an id is dropped, a missing title becomes "Page", an unknown block is dropped, a plain `blocks` list (before sections) is one section, a switch block without `output` is kept with an empty one (shown as a removed output), an action without `id` is dropped, unknown or incomplete steps are dropped, a wait outside 1–60 s is clamped; missing → the receiver keeps its own pages (a link from before custom pages), `[]` → no pages (spec/fixtures/custom-pages.json) |
 | `secrets` | only with "Include passwords": `{"irBridge": {"user": …, "password": …}}` | stored encrypted, replaces this phone's bridge login; an entry with an empty user is ignored |

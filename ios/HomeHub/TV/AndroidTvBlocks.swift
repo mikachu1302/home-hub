@@ -45,6 +45,8 @@ struct AndroidTvBlock: View {
 /// with the TV; else the TV over UPnP when it answers; else whatever the stick reports.
 @MainActor
 func shownVolume(_ vm: RemoteViewModel, _ remote: TvViewModel) -> Volume? {
+    // The amplifier reports nothing: no level to show (AGENTS.md: show real state).
+    if vm.ampTakesVolume { return nil }
     if vm.settings.tvVolume && remote.remotePaired {
         return remote.state.volume.map { Volume(level: $0, max: 100, muted: remote.state.muted == true) }
     }

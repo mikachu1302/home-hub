@@ -73,11 +73,12 @@ object SettingKeys {
     const val TV_KEEP_AWAKE = "tv/keepAwake"
     const val TV_THEATER = "tv/theater"
     const val TV_VOLUME = "tv/tvVolume"
+    const val TV_AMP_VOLUME = "tv/ampVolume"
 
     val HOUSEHOLD = setOf(DEVICES, OUTPUT_ORDER, ROOM_ORDER, IR_BRIDGE, TV_AUDIO)
     val PREFERENCES = setOf(
         SWITCH_VIEW, MENU_ORDER, MENU_NAMES, STYLE, PALETTE, SCANLINES, CORNERS, BACKDROP, KEY_SIZE, TEXT_SIZE, PAGES, SWITCH_LAYOUT,
-        TV_APPS, TV_HAPTICS, TV_SMOOTH_PRESS, TV_KEEP_AWAKE, TV_THEATER, TV_VOLUME,
+        TV_APPS, TV_HAPTICS, TV_SMOOTH_PRESS, TV_KEEP_AWAKE, TV_THEATER, TV_VOLUME, TV_AMP_VOLUME,
     )
     val STATE = setOf(LAST_SECTION, BACK_HINT, LAST_PAGE, TV_PAIRED, TV_ACTIVE)
 
@@ -185,8 +186,8 @@ class Store(context: Context) {
 
     /** Settings > Remote. */
     var remote: RemoteBehaviour
-        get() = tv.loadSettings().let { RemoteBehaviour(it.haptics, it.smoothPress, it.keepAwake, it.theater, it.tvVolume) }
-        set(value) = tv.edit { putSettings(RemoteSettings(value.haptics, value.smoothPress, value.keepAwake, value.theater, value.tvVolume)) }
+        get() = tv.loadSettings().let { RemoteBehaviour(it.haptics, it.smoothPress, it.keepAwake, it.theater, it.tvVolume, it.ampVolume) }
+        set(value) = tv.edit { putSettings(RemoteSettings(value.haptics, value.smoothPress, value.keepAwake, value.theater, value.tvVolume, value.ampVolume)) }
 
     /** The Android TV page's app shortcuts (tv-remote's defaults until the user changes them). */
     var apps: List<AppLink>

@@ -420,17 +420,18 @@ struct BottomControls: View {
                    upLabel: "Volume up", upKey: Key.volumeUp, downLabel: "Volume down", downKey: Key.volumeDown)
             VStack(spacing: term.crt ? 6 : 8) {
                 HStack(spacing: 6) {
-                    ClusterKey(label: "KBD", description: "Keyboard", glyph: "kbd", key: nil, active: keyboardOpen, onClick: onKeyboard)
+                    // The same places as on the TV page: Home, Menu, Back; below them Keyboard, Mic, Mute.
                     ClusterKey(label: "HOME", description: "Home", glyph: "home", key: Key.home)
                     ClusterKey(label: "MENU", description: "Menu", glyph: "menu", key: Key.menu)
+                    ClusterKey(label: "BACK", description: "Back", glyph: "back", key: Key.back)
                 }
                 HStack(spacing: 6) {
-                    ClusterKey(label: "MUTE", description: "Mute, " + (muted ? "on" : "off"), glyph: muted ? "speaker-off" : "speaker",
-                               key: Key.volumeMute, active: muted, activeColor: term.action)
+                    ClusterKey(label: "KBD", description: "Keyboard", glyph: "kbd", key: nil, active: keyboardOpen, onClick: onKeyboard)
                     ClusterKey(label: "MIC", description: "Voice search, hold to talk", glyph: "mic", key: nil,
                                active: vm.voice == .listening, activeColor: term.action,
                                onDown: { vm.startVoice() }, onUp: { vm.stopVoice() })
-                    ClusterKey(label: "BACK", description: "Back", glyph: "back", key: Key.back)
+                    ClusterKey(label: "MUTE", description: "Mute, " + (muted ? "on" : "off"), glyph: muted ? "speaker-off" : "speaker",
+                               key: Key.volumeMute, active: muted, activeColor: term.action)
                 }
                 // Home Hub: the TV page has the key back to here in the same place.
                 OneTwoRow { width in

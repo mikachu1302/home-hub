@@ -266,8 +266,24 @@ class TvViewModel(app: Application) : AndroidViewModel(app), TvRemoteKeys, TvTar
         return true
     }
 
+    /** The amplifier's volume keys (the IR Bridge), set by MainActivity; used when Settings > TV says so. */
+    @Volatile var amp: io.github.mikachu1302.homehub.tv.AmpVolume? = null
+    private var lastAmpPress = 0L
+
+    /** The volume keys belong to the amplifier: the setting is on and the IR Bridge is set up. */
+    fun ampTakesVolume(): Boolean = store.remote.ampVolume && amp?.ready == true
+
     /** Sends one key; false when the TV is not connected (nothing was sent). */
     fun press(key: VidaaKey): Boolean {
+        if ((key == VidaaKey.VOLUME_UP || key == VidaaKey.VOLUME_DOWN || key == VidaaKey.MUTE) && ampTakesVolume()) {
+            val amp = amp ?: return false
+            // A held key repeats quickly; a repeat is dropped while a press is still on its way to the bridge.
+            val now = android.os.SystemClock.elapsedRealtime()
+            val repeat = now - lastAmpPress < 250
+            lastAmpPress = now
+            if (key == VidaaKey.MUTE) amp.mute() else amp.volume(up = key == VidaaKey.VOLUME_UP, repeat = repeat)
+            return true
+        }
         val sent = send { it.publish(it.topics.sendKey, key.code) }
         // The TV broadcasts a new level by itself; the mute state is read back (AGENTS.md: show real state).
         if (sent && key == VidaaKey.MUTE) {

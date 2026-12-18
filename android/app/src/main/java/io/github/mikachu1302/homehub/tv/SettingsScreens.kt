@@ -269,9 +269,11 @@ private fun TvVolumeSection(settings: RemoteSettings, vm: RemoteViewModel, remot
             Column(Modifier.weight(1f)) {
                 Text(current?.name ?: "No TV chosen", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val status = when {
+                    vm.ampTakesVolume() -> "Volume: the amplifier (IR Bridge)"
                     current == null -> "Volume: the stick"
                     // Paired below: the volume keys use the TV's own remote, and UPnP (which makes the TV ask) rests.
                     remotePaired && settings.tvVolume -> "Volume: the TV's own remote (paired below)"
+                    settings.tvVolume && !current.hasRenderer -> "Remote only: pair below for its volume keys"
                     audio != null -> "Connected, volume ${audio?.level}"
                     !waited || !settings.tvVolume -> if (settings.tvVolume) "Checking…" else "Volume keys go to the stick"
                     else -> "Not answering (TV off?)"
@@ -281,10 +283,22 @@ private fun TvVolumeSection(settings: RemoteSettings, vm: RemoteViewModel, remot
             TTextButton(onClick = { choosing = true }) { Text(if (current == null) "Choose" else "Change") }
             if (current != null) TTextButton(onClick = { vm.setAudioTv(null) }) { Text("Remove") }
         }
+        Text("Volume keys control", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
+        val target = settings.volumeTarget
+        io.github.mikachu1302.homehub.ui.ChoiceRow(VolumeTarget.entries, target, { it.label }) { t -> vm.updateSettings { s -> s.with(t) } }
+        Text(
+            when (target) {
+                VolumeTarget.AMPLIFIER ->
+                    if (vm.amp?.ready == true) "On the TV and Android TV pages, through the IR Bridge. The amplifier reports no level, so none is shown."
+                    else "Set up the IR Bridge first (Settings > IR Bridge). Until then the keys go to the ${if (settings.tvVolume && current != null) "TV" else "stick"}."
+                VolumeTarget.TV ->
+                    if (current == null) "Choose the TV above first. Until then the keys go to the stick."
+                    else "The TV's own remote once paired below, UPnP before that."
+                VolumeTarget.STICK -> "The stick passes them on over HDMI."
+            },
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+        )
         if (current != null) {
-            SwitchRow("Volume keys control the TV", "Off: the volume keys go to the stick again.", settings.tvVolume) {
-                vm.updateSettings { s -> s.copy(tvVolume = it) }
-            }
             key(current.name) {
                 var text by remember { mutableStateOf(current.mac.orEmpty()) }
                 val valid = text.isBlank() || Wol.parseMac(text) != null
@@ -307,7 +321,7 @@ private fun TvVolumeSection(settings: RemoteSettings, vm: RemoteViewModel, remot
     if (choosing) ChooseAudioTvDialog(vm, onDismiss = { choosing = false })
 }
 
-/** Searches the network for TVs with a UPnP renderer; each is chosen with its own button. */
+/** Searches the network for TVs with a UPnP renderer or a Hisense remote port; each is chosen with its own button. */
 @Composable
 private fun ChooseAudioTvDialog(vm: RemoteViewModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -331,7 +345,10 @@ private fun ChooseAudioTvDialog(vm: RemoteViewModel, onDismiss: () -> Unit) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(item.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(item.host, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    if (item.hasRenderer) item.host else "${item.host} · remote only, no UPnP volume",
+                                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                             TOutlinedButton(onClick = {
                                 // Keep the wake address when the same TV is chosen again.

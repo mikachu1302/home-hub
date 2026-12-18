@@ -504,9 +504,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Sends one IR key. The amp reports nothing back, so a success shows nothing; a failure says why.
      * [repeat]: a repeat while the key is held; dropped while a press is still on its way, so a slow network never
-     * queues up steps that keep the volume moving after the key is let go.
+     * queues up steps that keep the volume moving after the key is let go. [sayFailure]: also show a failure as a message.
      */
-    fun press(key: IrKey, repeat: Boolean = false) {
+    fun press(key: IrKey, repeat: Boolean = false, sayFailure: Boolean = false) {
         if (irBridge.isBlank() || (repeat && pressesInFlight > 0)) return
         pressesInFlight++
         val start = System.nanoTime()
@@ -514,6 +514,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val from = section to pageId
         fun report(status: IrStatus) {
             if ((section to pageId) == from) irStatus = status
+            // A key sent from a page without the IR status line (the TV pages' volume keys): a failure still says so.
+            if (sayFailure && status is IrStatus.Failed) message = "Amplifier: ${status.reason}"
         }
         irStatus = IrStatus.Sending(key)
         viewModelScope.launch {

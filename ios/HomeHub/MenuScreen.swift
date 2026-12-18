@@ -102,7 +102,7 @@ struct MenuScreen: View {
                     switch section {
                     case .switches: return switches
                     case .amp, .hdmi: return (bridgeLine, term.dim)
-                    case .tvIr: return hisense.paired && hisense.certificate != nil ? hisenseLine(hisense.link, hisense.state, term) : ("Not set up yet", term.dim)
+                    case .tvIr: return hisense.paired && hisense.certificate != nil ? hisenseLine(hisense.link, hisense.shownState, term) : ("Not set up yet", term.dim)
                     case .tv: return tvVm.paired != nil ? stickLine(tvVm.link, tvVm.tvState, term) : ("No stick paired yet", term.dim)
                     default: return ("", term.dim)
                     }

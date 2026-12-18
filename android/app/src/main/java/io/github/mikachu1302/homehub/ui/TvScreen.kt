@@ -159,7 +159,8 @@ private enum class TvPad(val label: String) { Pad("Pad"), Inputs("Inputs") }
 @Composable
 private fun TvRemote(title: String, vm: TvViewModel, link: TvLink, wake: () -> Unit, message: (String) -> Unit, openAndroidTv: () -> Unit) {
     val term = LocalTerm.current
-    val state by vm.state.collectAsStateWithLifecycle()
+    val reported by vm.state.collectAsStateWithLifecycle()
+    val state = withShownVolume(reported, vm)
     val connected = link == TvLink.Connected
     val pager = rememberPagerState { TvPad.entries.size }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -312,6 +313,16 @@ private fun TvHeader(title: String, link: TvLink, state: VidaaTvState, onRetry: 
     }
 }
 
+/**
+ * While the volume keys go to the amplifier (Settings > TV), the page shows no level and no mute state: the amplifier
+ * reports nothing, and the TV's own numbers would be about a volume the keys do not change.
+ */
+@Composable
+private fun withShownVolume(state: VidaaTvState, vm: TvViewModel): VidaaTvState {
+    val settings by androidx.lifecycle.viewmodel.compose.viewModel<io.github.mikachu1302.homehub.tv.RemoteViewModel>().settings.collectAsStateWithLifecycle()
+    return if (settings.ampVolume && vm.amp?.ready == true) state.copy(volume = null, muted = null) else state
+}
+
 /** One of the TV's keys; arrows and volume [repeat] while held. */
 @Composable
 private fun TvKey(
@@ -456,7 +467,8 @@ private fun InputKey(source: VidaaSource, inUse: Boolean, vm: TvViewModel, modif
 fun TvBlock(kind: BlockKind, vm: TvViewModel, wake: () -> Boolean) {
     val term = LocalTerm.current
     val gap = if (term.crt) 6.dp else 8.dp
-    val state by vm.state.collectAsStateWithLifecycle()
+    val reported by vm.state.collectAsStateWithLifecycle()
+    val state = withShownVolume(reported, vm)
     when (kind) {
         BlockKind.TV_IR_PAD -> {
             Box(Modifier.fillMaxWidth().height(250.dp), contentAlignment = Alignment.Center) { TvDPad(vm) }

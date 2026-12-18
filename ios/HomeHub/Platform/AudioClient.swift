@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import HomeHubCore
 
 /// Talks to the TV's UPnP RenderingControl (see TvAudio.swift in the core). Plain HTTP + SOAP; the app's
@@ -40,7 +41,8 @@ func startDialApp(host: String, app: String, port: UInt16 = 8008) async {
                                                       headers: ["Content-Type": "text/plain; charset=\"utf-8\""])
 }
 
-/// Looks for TVs with a UPnP renderer on the phone's /24 network by asking each address for the Hisense VIDAA
+/// Looks for TVs on the phone's /24 network: with a UPnP renderer, or only the Hisense remote port (those come back
+/// without a renderer, `AudioTv.hasRenderer`). It asks each address for the Hisense VIDAA
 /// renderer description (an SSDP search would need Apple's multicast entitlement, which free accounts lack).
 /// Runs only when the user asks (Settings > TV).
 func discoverAudioTvs() async -> [AudioTv] {
@@ -53,5 +55,39 @@ func discoverAudioTvs() async -> [AudioTv] {
         return AudioTv(name: parsed.name, host: host, port: Upnp.vidaaPort, control: parsed.control)
     }
 
-    return await network.sweep(describe).sorted { $0.host < $1.host }
+    // A Hisense TV without a renderer (a 2025 model had none) still listens on its remote port: list it too, so that
+    // the TV page can pair with it. Only a connect, nothing is sent.
+    func find(_ host: String) async -> AudioTv? {
+        // Both at once, so the sweep takes no longer than before.
+        async let renderer = describe(host)
+        async let remote = tcpPortOpen(host, UInt16(VIDAA_PORT), timeout: 1.0)
+        if let tv = await renderer { return tv }
+        return await remote ? remoteOnlyTv(host: host) : nil
+    }
+
+    return await network.sweep(find).sorted { $0.host < $1.host }
+}
+
+/// Whether `host` (on the LAN: resolved and checked first, AGENTS.md) accepts a TCP connection on `port`. Sends nothing.
+func tcpPortOpen(_ host: String, _ port: UInt16, timeout: TimeInterval) async -> Bool {
+    guard let address = try? await LanHttp.resolveLan(host), let nwPort = NWEndpoint.Port(rawValue: port) else { return false }
+    let connection = NWConnection(host: NWEndpoint.Host(address), port: nwPort, using: .tcp)
+    let queue = DispatchQueue(label: "homehub.portprobe")
+    return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+        let once = OnceFlag()
+        let finish: (Bool) -> Void = { open in
+            guard once.claim() else { return }
+            connection.cancel()
+            continuation.resume(returning: open)
+        }
+        connection.stateUpdateHandler = { state in
+            switch state {
+            case .ready: finish(true)
+            case .failed, .waiting, .cancelled: finish(false)
+            default: break
+            }
+        }
+        queue.asyncAfter(deadline: .now() + timeout) { finish(false) }
+        connection.start(queue: queue)
+    }
 }

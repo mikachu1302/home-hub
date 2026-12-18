@@ -22,7 +22,19 @@ import java.net.Socket
  * A TV's renderer: where its RenderingControl listens ([control] is the path of its control URL).
  * [mac] is the address for Wake-on-LAN, typed in by the user (a UPnP description does not carry it).
  */
-data class AudioTv(val name: String, val host: String, val port: Int, val control: String, val mac: String? = null)
+data class AudioTv(val name: String, val host: String, val port: Int, val control: String, val mac: String? = null) {
+    /**
+     * False for a TV that was found by its remote port alone (no UPnP renderer: [port] 0, [control] empty). Its volume
+     * goes through the TV's own remote once paired; there is no UPnP volume to read or set.
+     */
+    val hasRenderer: Boolean get() = control.isNotEmpty() && port in 1..65535
+}
+
+/** What a TV found by its remote port alone is called until the user picks it (it does not say its name there). */
+const val REMOTE_ONLY_TV_NAME = "Hisense TV"
+
+/** A TV known only by its address: the remote (and Wake-on-LAN) work, UPnP volume does not. */
+fun remoteOnlyTv(host: String): AudioTv = AudioTv(REMOTE_ONLY_TV_NAME, host, 0, "")
 
 data class TvAudio(val level: Int, val muted: Boolean)
 

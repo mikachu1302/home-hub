@@ -494,7 +494,9 @@ final class HomeModel: ObservableObject {
 
     /// Sends one IR key. The amp reports nothing back, so a success shows only "sent"; a failure says why.
     /// `repeated`: a repeat while the key is held; dropped while a press is still on its way.
-    func press(_ key: IrKey, repeated: Bool = false) {
+    /// `sayFailure`: also show a failure as a message (a key sent from a page without the IR status line: the TV pages'
+    /// volume keys).
+    func press(_ key: IrKey, repeated: Bool = false, sayFailure: Bool = false) {
         if irBridge.isEmpty || (repeated && pressesInFlight > 0) { return }
         let start = Date()
         // The result shows only on the page that sent the key (open() clears the status on a page change).
@@ -521,6 +523,7 @@ final class HomeModel: ObservableObject {
                 irStatus = status
                 if case .failed = status { announce(irStatusText(status, ready: true)) }
             }
+            if sayFailure, case .failed(_, let reason) = status { message = "Amplifier: \(reason)" }
         }
     }
 
@@ -596,4 +599,11 @@ final class HomeModel: ObservableObject {
             return "no answer"
         }
     }
+}
+
+/// The amplifier's volume keys for the TV pages (Settings > TV, "Volume keys control"): the IR Bridge's keys.
+extension HomeModel: AmpVolume {
+    var ampReady: Bool { !irBridge.isEmpty }
+    func ampVolume(up: Bool, repeated: Bool) { press(up ? AmpKeys.volumeUp : AmpKeys.volumeDown, repeated: repeated, sayFailure: true) }
+    func ampMute() { press(AmpKeys.mute, sayFailure: true) }
 }

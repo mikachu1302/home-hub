@@ -28,6 +28,17 @@ protocol TvRemoteKeys: AnyObject {
     func mute() -> Bool
 }
 
+/// The amplifier's volume keys (the IR Bridge, `HomeModel`), for the TV pages' volume keys when the setting says so.
+/// One-way: the amplifier reports nothing, so no page shows a level for it.
+@MainActor
+protocol AmpVolume: AnyObject {
+    /// The IR Bridge is set up.
+    var ampReady: Bool { get }
+    /// One step; `repeated`: a repeat of a held key (dropped while a press is still on its way).
+    func ampVolume(up: Bool, repeated: Bool)
+    func ampMute()
+}
+
 /// tv-remote's view model (the Android TV page and its blocks): paired TVs, the connection, TV state, voice, its
 /// settings. Kept close to tv-remote's; Home Hub's changes: storage through `Store` (shared keys, docs/SHARING.md),
 /// a connection only while a page with the remote is visible, and the action steps (`ActionTargets`).
@@ -239,6 +250,7 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
     }
 
     func press(_ keyCode: Int, _ direction: Direction = .short) {
+        if ampKey(keyCode, direction) { return }
         if tvRemoteKey(keyCode, direction) { return }
         if demo {
             if direction != .endLong { DemoLog.shared.keys.append("\(keyCode)") }
@@ -373,6 +385,40 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
     /// The volume keys belong to the TV's own remote (Settings > TV shows it too).
     var tvRemoteTakesVolume: Bool { settings.tvVolume && tvRemote?.remotePaired == true }
 
+    /// Home Hub: the amplifier's volume keys (the IR Bridge), set by the app.
+    weak var amp: AmpVolume?
+
+    /// The volume keys belong to the amplifier: the setting is on and the IR Bridge is set up.
+    var ampTakesVolume: Bool { settings.ampVolume && amp?.ampReady == true }
+
+    /// Volume and mute for the amplifier; true when it took the key.
+    private func ampKey(_ code: Int, _ direction: Direction) -> Bool {
+        guard let amp, code == Key.volumeUp || code == Key.volumeDown || code == Key.volumeMute, ampTakesVolume else { return false }
+        let send: (Bool) -> Void = { repeated in
+            if code == Key.volumeMute { amp.ampMute() } else { amp.ampVolume(up: code == Key.volumeUp, repeated: repeated) }
+        }
+        switch direction {
+        case .short:
+            send(false)
+        case .startLong:
+            ramp?.cancel()
+            send(false)
+            // A held volume key keeps stepping, like a key held on a remote; mute is one press.
+            if code != Key.volumeMute {
+                ramp = Task {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    while !Task.isCancelled {
+                        send(true)
+                        try? await Task.sleep(nanoseconds: 150_000_000)
+                    }
+                }
+            }
+        case .endLong:
+            ramp?.cancel()
+        }
+        return true
+    }
+
     /// Volume and mute for the TV's own remote; true when it took the key (also while it is not connected).
     private func tvRemoteKey(_ code: Int, _ direction: Direction) -> Bool {
         guard let remote = tvRemote, code == Key.volumeUp || code == Key.volumeDown || code == Key.volumeMute else { return false }
@@ -407,7 +453,7 @@ final class RemoteViewModel: ObservableObject, ActionTargets {
         guard audioLoop == nil else { return }
         audioLoop = Task { [self] in
             while !Task.isCancelled {
-                guard let tv = audioTv, settings.tvVolume, !tvRemoteTakesVolume else {
+                guard let tv = audioTv, tv.hasRenderer, settings.tvVolume, !tvRemoteTakesVolume, !ampTakesVolume else {
                     audio = nil
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
                     continue

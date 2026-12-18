@@ -37,6 +37,8 @@ data class RemoteBehaviour(
     val theater: Boolean = false,
     /** The volume keys control the TV itself (when one is set up) rather than the stick. */
     val tvVolume: Boolean = true,
+    /** The volume keys of the TV pages go to the amplifier (IR Bridge) instead. */
+    val ampVolume: Boolean = false,
 )
 
 /** A tile in the Android TV page's app row: [link] opens the app on the stick (docs/PROTOCOLS.md). */
@@ -120,7 +122,8 @@ object SetupShare {
                         .apply {
                             p.remote?.let { r ->
                                 put("remote", JSONObject().put("haptics", r.haptics).put("smoothPress", r.smoothPress)
-                                    .put("keepAwake", r.keepAwake).put("theater", r.theater).put("tvVolume", r.tvVolume))
+                                    .put("keepAwake", r.keepAwake).put("theater", r.theater).put("tvVolume", r.tvVolume)
+                                    .put("ampVolume", r.ampVolume))
                             }
                             p.apps?.let { a -> put("apps", JSONArray(a.map { JSONObject().put("name", it.name).put("link", it.link) })) }
                         },
@@ -176,6 +179,7 @@ object SetupShare {
                         keepAwake = r.optBoolean("keepAwake", d.keepAwake),
                         theater = r.optBoolean("theater", d.theater),
                         tvVolume = r.optBoolean("tvVolume", d.tvVolume),
+                        ampVolume = r.optBoolean("ampVolume", d.ampVolume),
                     )
                 },
                 apps = p.optJSONArray("apps")?.let { a ->
@@ -232,12 +236,17 @@ object SetupShare {
         )
     }
 
-    /** A TV without an address, port or control path is useless and dropped; a blank MAC is none. */
+    /**
+     * A TV without an address is useless and dropped, and so is one with only half a renderer (a port without a control
+     * path or the other way round). One with neither is a TV known by its remote alone. A blank MAC is none.
+     */
     private fun volumeTv(t: JSONObject): VolumeTv? {
         val host = t.optString("host").trim()
         val port = t.optInt("port", 0)
         val control = t.optString("control").trim()
-        if (host.isEmpty() || port !in 1..65535 || control.isEmpty()) return null
+        val renderer = port in 1..65535 && control.isNotEmpty()
+        val remoteOnly = port == 0 && control.isEmpty()
+        if (host.isEmpty() || !(renderer || remoteOnly)) return null
         return VolumeTv(t.optString("name").trim().ifEmpty { host }, host, port, control, t.optString("mac").trim().ifEmpty { null })
     }
 

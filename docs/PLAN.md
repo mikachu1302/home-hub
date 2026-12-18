@@ -273,6 +273,9 @@ contract: `docs/PROTOCOLS.md`, `docs/SHARING.md` and `spec/fixtures/`. Rules for
       and no back-off reset for connections the stick closes unanswered (docs/PROTOCOLS.md, "Two phones on one stick").
       Installing this build changes nothing on its own: the iPhone's current pairing keeps working until the user pairs
       again.
+- [ ] A Hisense TV without a UPnP renderer (the new one, 2026-12-18): "Choose the TV" finds it by its remote port, in
+      both apps (docs/PROTOCOLS.md). Paired and working on the Android phone (the user, 2026-12-18); the iPhone needs
+      a build with it, together with the amplifier volume choice and the new key order (same date, PROTOCOLS.md).
 - [ ] The build with that port on the iPhone (AltStore "+" over the old one, same Apple ID: the data stays), then see
       with the real stick that both phones stay paired and that "Pair again" shows when it should (the iOS side of the
       stick's refusal is a guess: a TLS 1.3 stick closes after the handshake, which is what the check looks for).

@@ -95,10 +95,27 @@ class TvAudioTest {
     }
 
     @Test
+    fun `the volume keys have one target, stored as two settings`() {
+        assertEquals(VolumeTarget.TV, RemoteSettings().volumeTarget)
+        assertEquals(VolumeTarget.STICK, RemoteSettings(tvVolume = false).volumeTarget)
+        // The amplifier wins while it is chosen, and remembers what was chosen before.
+        val amp = RemoteSettings(tvVolume = false).with(VolumeTarget.AMPLIFIER)
+        assertEquals(VolumeTarget.AMPLIFIER, amp.volumeTarget)
+        assertEquals(false, amp.tvVolume)
+        assertEquals(RemoteSettings(tvVolume = true, ampVolume = false), amp.with(VolumeTarget.TV))
+        assertEquals(RemoteSettings(tvVolume = false, ampVolume = false), RemoteSettings(ampVolume = true).with(VolumeTarget.STICK))
+    }
+
+    @Test
     fun savedTvKeepsItsWakeAddress() {
         val tv = AudioTv("Test", "192.0.2.7", 38400, "/ctl/rc", mac = "02:1a:2b:3c:4d:5e")
         assertEquals(tv, parseAudioTv(audioTvToJson(tv)))
         val without = tv.copy(mac = null)
         assertEquals(without, parseAudioTv(audioTvToJson(without)))
+        // A TV found by its remote port alone (made-up address): stored like any other, without a renderer.
+        val remoteOnly = remoteOnlyTv("192.0.2.8")
+        assertEquals(remoteOnly, parseAudioTv(audioTvToJson(remoteOnly)))
+        assertEquals(false, remoteOnly.hasRenderer)
+        assertEquals(true, tv.hasRenderer)
     }
 }

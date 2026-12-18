@@ -17,7 +17,17 @@ public struct AudioTv: Equatable, Codable {
     public init(name: String, host: String, port: Int, control: String, mac: String? = nil) {
         self.name = name; self.host = host; self.port = port; self.control = control; self.mac = mac
     }
+
+    /// False for a TV that was found by its remote port alone (no UPnP renderer: `port` 0, `control` empty). Its volume
+    /// goes through the TV's own remote once paired; there is no UPnP volume to read or set.
+    public var hasRenderer: Bool { !control.isEmpty && (1...65535).contains(port) }
 }
+
+/// What a TV found by its remote port alone is called until the user picks it (it does not say its name there).
+public let remoteOnlyTvName = "Hisense TV"
+
+/// A TV known only by its address: the remote (and Wake-on-LAN) work, UPnP volume does not.
+public func remoteOnlyTv(host: String) -> AudioTv { AudioTv(name: remoteOnlyTvName, host: host, port: 0, control: "") }
 
 public struct TvAudio: Equatable {
     public var level: Int

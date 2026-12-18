@@ -15,7 +15,29 @@ data class RemoteSettings(
     val theater: Boolean = false,
     /** The volume keys control the TV itself (UPnP), when one is chosen and answers; else the stick. */
     val tvVolume: Boolean = true,
+    /**
+     * The volume keys of the TV and Android TV pages go to the amplifier through the IR Bridge (a TV that plays through
+     * the amplifier over optical has no volume of its own). Wins over [tvVolume] while the bridge is set up.
+     */
+    val ampVolume: Boolean = false,
 )
+
+/** What the volume keys of the TV and Android TV pages control: one choice, stored as the two settings above. */
+enum class VolumeTarget(val label: String) { AMPLIFIER("Amplifier"), TV("TV"), STICK("Stick") }
+
+val RemoteSettings.volumeTarget: VolumeTarget
+    get() = when {
+        ampVolume -> VolumeTarget.AMPLIFIER
+        tvVolume -> VolumeTarget.TV
+        else -> VolumeTarget.STICK
+    }
+
+/** Choosing the amplifier keeps what was chosen before, so that switching it off again goes back there. */
+fun RemoteSettings.with(target: VolumeTarget): RemoteSettings = when (target) {
+    VolumeTarget.AMPLIFIER -> copy(ampVolume = true)
+    VolumeTarget.TV -> copy(ampVolume = false, tvVolume = true)
+    VolumeTarget.STICK -> copy(ampVolume = false, tvVolume = false)
+}
 
 /** A tile in the app row: opens [link] on the TV (a web link, a Play Store page, `dial://<app>`, or `key://<code>`). */
 data class AppShortcut(val name: String, val link: String)
@@ -116,6 +138,7 @@ fun SharedPreferences.loadSettings() = RemoteSettings(
     keepAwake = getBoolean("keepAwake", true),
     theater = getBoolean("theater", false),
     tvVolume = getBoolean("tvVolume", true),
+    ampVolume = getBoolean("ampVolume", false),
 )
 
 fun SharedPreferences.Editor.putSettings(s: RemoteSettings): SharedPreferences.Editor = this
@@ -124,6 +147,7 @@ fun SharedPreferences.Editor.putSettings(s: RemoteSettings): SharedPreferences.E
     .putBoolean("keepAwake", s.keepAwake)
     .putBoolean("theater", s.theater)
     .putBoolean("tvVolume", s.tvVolume)
+    .putBoolean("ampVolume", s.ampVolume)
 
 /** Links an earlier version saved for an app and that did not work: shortcuts that carry one get the working link. */
 private val LEGACY_LINKS = mapOf(

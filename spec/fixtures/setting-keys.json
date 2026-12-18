@@ -25,7 +25,8 @@
     "tv/smoothPress",
     "tv/keepAwake",
     "tv/theater",
-    "tv/tvVolume"
+    "tv/tvVolume",
+    "tv/ampVolume"
   ],
   "state": [
     "last_section",

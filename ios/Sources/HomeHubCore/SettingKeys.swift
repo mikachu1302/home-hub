@@ -37,6 +37,7 @@ public enum SettingKey: String, CaseIterable {
     case tvKeepAwake = "tv/keepAwake"
     case tvTheater = "tv/theater"
     case tvVolume = "tv/tvVolume"
+    case tvAmpVolume = "tv/ampVolume"
     /// iOS only: the app icon the user picked (iOS asks before every change, so it does not follow the palette).
     case appIcon = "app_icon"
 
@@ -46,7 +47,7 @@ public enum SettingKey: String, CaseIterable {
         switch self {
         case .devices, .outputOrder, .roomOrder, .irBridge, .tvAudio: return .household
         case .switchView, .menuOrder, .menuNames, .style, .palette, .scanlines, .corners, .backdrop, .keySize, .textSize, .pages, .switchLayout,
-             .tvApps, .tvHaptics, .tvSmoothPress, .tvKeepAwake, .tvTheater, .tvVolume: return .preference
+             .tvApps, .tvHaptics, .tvSmoothPress, .tvKeepAwake, .tvTheater, .tvVolume, .tvAmpVolume: return .preference
         case .lastSection, .backHint, .lastPage, .tvPaired, .tvActive, .appIcon: return .state
         }
     }

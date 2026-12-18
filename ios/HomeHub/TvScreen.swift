@@ -302,9 +302,9 @@ private struct TvBottomRow: View {
     }
 
     private var muteKey: some View {
-        let muted = vm.state.muted == true
+        let muted = vm.shownState.muted == true
         return TvClusterKey(key: .mute, crtText: "MUTE", glyph: muted ? "speaker-off" : "speaker", active: muted, activeColor: term.action,
-                            description: muteDescription(vm.state))
+                            description: muteDescription(vm.shownState))
     }
 }
 
@@ -396,7 +396,7 @@ private struct TvRocker: View {
     @Environment(\.term) private var term
 
     var body: some View {
-        RockerFrame(title: volumeTitle(vm.state), width: 72, height: term.key(term.crt ? 184 : 188)) { top, _, _ in
+        RockerFrame(title: volumeTitle(vm.shownState), width: 72, height: term.key(term.crt ? 184 : 188)) { top, _, _ in
             TvKey(key: top ? .volumeUp : .volumeDown, width: term.crt ? nil : 58, height: term.crt ? term.key(66) : 58, repeats: true, look: .primary,
                   shape: term.square ? nil : .round) { color in
                 CrtText(top ? "+" : "−", size: term.crt ? 30 : 24, color: color, bold: true, glow: term.crt)
@@ -484,7 +484,7 @@ struct TvBlock: View {
         case .tvIrVolume:
             HStack(spacing: 8) {
                 volumeKey(.volumeDown, "−")
-                TText(volumeTitle(vm.state), size: 12, color: term.dim).lineLimit(1)
+                TText(volumeTitle(vm.shownState), size: 12, color: term.dim).lineLimit(1)
                 volumeKey(.volumeUp, "+")
             }
         default:
@@ -493,7 +493,7 @@ struct TvBlock: View {
     }
 
     private var muteKey: some View {
-        let muted = vm.state.muted == true
+        let muted = vm.shownState.muted == true
         return TvClusterKey(key: .mute, crtText: "MUTE", glyph: muted ? "speaker-off" : "speaker", active: muted, activeColor: term.action)
     }
 

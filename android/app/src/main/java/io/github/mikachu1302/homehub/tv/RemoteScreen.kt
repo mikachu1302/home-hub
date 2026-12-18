@@ -198,23 +198,24 @@ fun RemoteScreen(tv: PairedTv, vm: RemoteViewModel, onAddApp: () -> Unit, onSwit
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (term.crt) 6.dp else 8.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ClusterKey("KBD", "Keyboard", "kbd", vm, null, active = keyboard != null,
-                                onClick = { if (keyboard == null) openKeyboard("") else keyboard = null })
+                            // The same places as on the TV page: Home, Menu, Back; below them Keyboard, Mic, Mute.
                             ClusterKey("HOME", "Home", "home", vm, Key.HOME)
                             ClusterKey("MENU", "Menu", "menu", vm, Key.MENU)
+                            ClusterKey("BACK", "Back", "back", vm, Key.BACK)
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ClusterKey(
-                                "MUTE", "Mute, " + if (volume?.muted == true) "on" else "off",
-                                if (volume?.muted == true) "speaker-off" else "speaker", vm, Key.VOLUME_MUTE,
-                                active = volume?.muted == true, activeColor = term.palette.action,
-                            )
+                            ClusterKey("KBD", "Keyboard", "kbd", vm, null, active = keyboard != null,
+                                onClick = { if (keyboard == null) openKeyboard("") else keyboard = null })
                             ClusterKey(
                                 "MIC", "Voice search, hold to talk", "mic", vm, null,
                                 active = voice == VoiceUi.Listening, activeColor = term.palette.action,
                                 onDown = ::micDown, onUp = vm::stopVoice,
                             )
-                            ClusterKey("BACK", "Back", "back", vm, Key.BACK)
+                            ClusterKey(
+                                "MUTE", "Mute, " + if (volume?.muted == true) "on" else "off",
+                                if (volume?.muted == true) "speaker-off" else "speaker", vm, Key.VOLUME_MUTE,
+                                active = volume?.muted == true, activeColor = term.palette.action,
+                            )
                         }
                         // Home Hub: the key to the TV page on the left (one column), Play/Pause beside it (two).
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

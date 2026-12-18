@@ -44,7 +44,7 @@ final class ShareTests: XCTestCase {
                         switchLayout: p.optString("switchLayout").isEmpty ? .list : SwitchLayout(rawValue: p.optString("switchLayout"))!,
                         remote: p.optObject("remote").map { r in
                             RemoteBehaviour(haptics: r.optBool("haptics"), smoothPress: r.optBool("smoothPress"), keepAwake: r.optBool("keepAwake"),
-                                            theater: r.optBool("theater"), tvVolume: r.optBool("tvVolume"))
+                                            theater: r.optBool("theater"), tvVolume: r.optBool("tvVolume"), ampVolume: r.optBool("ampVolume"))
                         },
                         apps: p.optArray("apps").map { $0.map { JsonObject($0 as! [String: Any]) }.map { AppLink(name: $0.optString("name"), link: $0.optString("link")) } }
                     )

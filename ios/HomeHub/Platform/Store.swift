@@ -127,11 +127,12 @@ final class Store {
         get {
             let d = RemoteBehaviour()
             return RemoteBehaviour(haptics: bool(.tvHaptics, d.haptics), smoothPress: bool(.tvSmoothPress, d.smoothPress),
-                                   keepAwake: bool(.tvKeepAwake, d.keepAwake), theater: bool(.tvTheater, d.theater), tvVolume: bool(.tvVolume, d.tvVolume))
+                                   keepAwake: bool(.tvKeepAwake, d.keepAwake), theater: bool(.tvTheater, d.theater), tvVolume: bool(.tvVolume, d.tvVolume),
+                                   ampVolume: bool(.tvAmpVolume, d.ampVolume))
         }
         set {
             set(.tvHaptics, newValue.haptics); set(.tvSmoothPress, newValue.smoothPress); set(.tvKeepAwake, newValue.keepAwake)
-            set(.tvTheater, newValue.theater); set(.tvVolume, newValue.tvVolume)
+            set(.tvTheater, newValue.theater); set(.tvVolume, newValue.tvVolume); set(.tvAmpVolume, newValue.ampVolume)
         }
     }
 

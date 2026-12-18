@@ -51,7 +51,7 @@ class ShareTest {
                         if (p.has("pages")) PagesJson.fromJson(p.optJSONArray("pages")) else null,
                         p.optString("switchLayout").takeIf { it.isNotEmpty() }?.let { SwitchLayout.valueOf(it) } ?: SwitchLayout.LIST,
                         p.optJSONObject("remote")?.let { r ->
-                            RemoteBehaviour(r.getBoolean("haptics"), r.getBoolean("smoothPress"), r.getBoolean("keepAwake"), r.getBoolean("theater"), r.getBoolean("tvVolume"))
+                            RemoteBehaviour(r.getBoolean("haptics"), r.getBoolean("smoothPress"), r.getBoolean("keepAwake"), r.getBoolean("theater"), r.getBoolean("tvVolume"), r.optBoolean("ampVolume", false))
                         },
                         p.optJSONArray("apps")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { x -> AppLink(x.getString("name"), x.getString("link")) } } },
                     )

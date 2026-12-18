@@ -139,6 +139,12 @@ The protocol Hisense's own app speaks. Worked out by the `vidaa-control` project
 - **Login scheme by protocol version:** `transport_protocol=<n>` in the TV's UPnP description
   (`GET http://<tv>:38400/MediaServer/rendererdevicedesc.xml`, through the LAN HTTP client): 3290 and up "modern",
   3000–3289 "middle", below "legacy"; when the TV does not say, all three are tried, newest first.
+- **A TV without a renderer (2026-12-18):** a 2025 Hisense model (seen on the network, not yet paired) has port 36669
+  open but no renderer on 38400 and no SSDP answer. "Choose the TV" therefore also tries port 36669 on every address
+  without a renderer (a connect only) and lists such a TV as "Hisense TV · remote only": stored with port 0 and an
+  empty control path (`AudioTv.hasRenderer` false), no UPnP volume, the remote and Wake-on-LAN as usual. Pairing gets
+  no protocol version from it and tries every login scheme. **Not verified:** that this model takes the same
+  certificate and which scheme it wants.
 - **First login (pairing):** from a client id `u` shaped like a MAC address (`AA:BB:CC:DD:EE:FF`, the exact spelling
   counts) and the time `t` in seconds: client id `u$his$<R>_vidaacommon_001` with `R` = first 6 characters of
   `MD5("38D65DC30F45109A369A86FCE866A85B$" + u)` (upper-case hex); user name `his$<t XOR 0x5698_1477_2b03_a968>`
@@ -184,6 +190,13 @@ The protocol Hisense's own app speaks. Worked out by the `vidaa-control` project
   the level the TV reports; the page connects to the TV for that. UPnP is then not used at all, not even to read the
   level: on the real TV every UPnP request made it ask on screen whether the phone may control it. Without a pairing
   the keys go over UPnP as before, and to the stick when no TV is set up.
+- **Volume on the amplifier (2026-12-18):** a TV that plays through the amplifier over optical has no volume of its
+  own (its remote says "not available"). Settings > TV, "Volume keys control": Amplifier, TV or Stick (stored as
+  `ampVolume` and `tvVolume`; the amplifier wins while the IR Bridge is set up). With Amplifier the volume and mute
+  keys of the TV and Android TV pages send the amplifier's IR keys; no page and no menu line shows a level or a mute
+  state then (the amplifier reports nothing), and a failed key shows "Amplifier: …". Tried on the Android phone with
+  the real amplifier (the user, 2026-12-18); the iPhone side only in the core tests.
+- **Android TV page, key order (2026-12-18):** Home, Menu, Back; below them Keyboard, Mic, Mute: the TV page's places.
 - **Verified on the real TV from the app (Android, 2026-12-12):** certificate import, pairing with the PIN, the keys,
   and that the Android TV page's volume keys no longer make the TV ask on screen.
 - **Not verified on the real TV:** which client id it accepted (the phone's own or the fallback, above), token refresh, two phones connected at once,

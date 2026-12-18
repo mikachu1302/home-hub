@@ -30,8 +30,39 @@ public struct RemoteBehaviour: Equatable {
     public var theater = false
     /// The volume keys control the TV itself (when one is set up) rather than the stick.
     public var tvVolume = true
-    public init(haptics: Bool = true, smoothPress: Bool = true, keepAwake: Bool = true, theater: Bool = false, tvVolume: Bool = true) {
+    /// The volume keys of the TV and Android TV pages go to the amplifier through the IR Bridge (a TV that plays through
+    /// the amplifier over optical has no volume of its own). Wins over `tvVolume` while the bridge is set up.
+    public var ampVolume = false
+    public init(haptics: Bool = true, smoothPress: Bool = true, keepAwake: Bool = true, theater: Bool = false, tvVolume: Bool = true,
+                ampVolume: Bool = false) {
         self.haptics = haptics; self.smoothPress = smoothPress; self.keepAwake = keepAwake; self.theater = theater; self.tvVolume = tvVolume
+        self.ampVolume = ampVolume
+    }
+
+    /// What the volume keys control: one choice, stored as the two settings above.
+    public var volumeTarget: VolumeTarget { ampVolume ? .amplifier : tvVolume ? .tv : .stick }
+
+    /// Choosing the amplifier keeps what was chosen before, so that switching it off again goes back there.
+    public func with(_ target: VolumeTarget) -> RemoteBehaviour {
+        var next = self
+        switch target {
+        case .amplifier: next.ampVolume = true
+        case .tv: next.ampVolume = false; next.tvVolume = true
+        case .stick: next.ampVolume = false; next.tvVolume = false
+        }
+        return next
+    }
+}
+
+/// What the volume keys of the TV and Android TV pages control.
+public enum VolumeTarget: String, CaseIterable, Hashable {
+    case amplifier, tv, stick
+    public var label: String {
+        switch self {
+        case .amplifier: return "Amplifier"
+        case .tv: return "TV"
+        case .stick: return "Stick"
+        }
     }
 }
 
@@ -112,7 +143,8 @@ public enum SetupShare {
                 "pages": PagesJson.toJson(p.pages ?? []), "switchLayout": p.switchLayout.rawValue,
             ]
             if let r = p.remote {
-                prefs["remote"] = ["haptics": r.haptics, "smoothPress": r.smoothPress, "keepAwake": r.keepAwake, "theater": r.theater, "tvVolume": r.tvVolume]
+                prefs["remote"] = ["haptics": r.haptics, "smoothPress": r.smoothPress, "keepAwake": r.keepAwake, "theater": r.theater, "tvVolume": r.tvVolume,
+                                   "ampVolume": r.ampVolume]
             }
             if let a = p.apps { prefs["apps"] = a.map { ["name": $0.name, "link": $0.link] } }
             o["prefs"] = prefs
@@ -163,7 +195,7 @@ public enum SetupShare {
                     let d = RemoteBehaviour()
                     return RemoteBehaviour(haptics: r.optBool("haptics", d.haptics), smoothPress: r.optBool("smoothPress", d.smoothPress),
                                            keepAwake: r.optBool("keepAwake", d.keepAwake), theater: r.optBool("theater", d.theater),
-                                           tvVolume: r.optBool("tvVolume", d.tvVolume))
+                                           tvVolume: r.optBool("tvVolume", d.tvVolume), ampVolume: r.optBool("ampVolume", d.ampVolume))
                 },
                 apps: p.optArray("apps").map { a in
                     a.compactMap { v -> AppLink? in
@@ -220,10 +252,13 @@ public enum SetupShare {
         )
     }
 
-    /// A TV without an address, port or control path is useless and dropped; a blank MAC is none.
+    /// A TV without an address is useless and dropped, and so is one with only half a renderer (a port without a control
+    /// path or the other way round). One with neither is a TV known by its remote alone. A blank MAC is none.
     private static func volumeTv(_ t: JsonObject) -> VolumeTv? {
         let host = trimmed(t.optString("host")), port = t.optInt("port", 0), control = trimmed(t.optString("control"))
-        guard !host.isEmpty, (1...65535).contains(port), !control.isEmpty else { return nil }
+        let renderer = (1...65535).contains(port) && !control.isEmpty
+        let remoteOnly = port == 0 && control.isEmpty
+        guard !host.isEmpty, renderer || remoteOnly else { return nil }
         let name = trimmed(t.optString("name")), mac = trimmed(t.optString("mac"))
         return VolumeTv(name: name.isEmpty ? host : name, host: host, port: port, control: control, mac: mac.isEmpty ? nil : mac)
     }

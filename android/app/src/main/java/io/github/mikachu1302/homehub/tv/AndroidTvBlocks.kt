@@ -117,6 +117,8 @@ internal fun shownVolume(vm: RemoteViewModel): Volume? {
     val remote = androidx.lifecycle.viewmodel.compose.viewModel<io.github.mikachu1302.homehub.ui.TvViewModel>()
     val remotePaired by remote.pairedFlow.collectAsStateWithLifecycle()
     val remoteState by remote.state.collectAsStateWithLifecycle()
+    // The amplifier reports nothing: no level to show (AGENTS.md: show real state).
+    if (settings.ampVolume && vm.amp?.ready == true) return null
     if (settings.tvVolume && remotePaired && remote.paired) {
         return remoteState.volume?.let { Volume(it, 100, remoteState.muted == true) }
     }

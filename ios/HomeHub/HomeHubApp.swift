@@ -17,7 +17,12 @@ struct HomeHubApp: App {
                 .environmentObject(tvVm)
                 .environmentObject(hisenseVm)
                 // The Android TV page's volume keys go to the TV's own remote once it is paired.
-                .onAppear { tvVm.tvRemote = hisenseVm }
+                .onAppear {
+                    tvVm.tvRemote = hisenseVm
+                    // Both TV pages' volume keys go to the amplifier instead when Settings > TV says so.
+                    tvVm.amp = vm
+                    hisenseVm.amp = vm
+                }
                 // A shared setup link (docs/SHARING.md) opened from the camera; nothing changes before the user confirms.
                 .onOpenURL { url in
                     if url.scheme == "homehub" { vm.offerImport(url.absoluteString) }

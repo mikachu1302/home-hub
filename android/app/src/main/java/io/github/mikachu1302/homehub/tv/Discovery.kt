@@ -85,6 +85,9 @@ fun discoverTvs(context: Context): Flow<List<Tv>> = callbackFlow {
 
 /** The renderer port and description path Hisense VIDAA TVs use; SSDP can miss them (the TV's Wi-Fi is slow to answer multicast). */
 private const val VIDAA_PORT = 38400
+
+/** The port of the Hisense TV's own remote protocol (core/Vidaa.kt). */
+private const val VIDAA_REMOTE_PORT = io.github.mikachu1302.homehub.core.VIDAA_PORT
 private const val VIDAA_DESCRIPTION = "/MediaServer/rendererdevicedesc.xml"
 
 private fun describe(host: String, port: Int, path: String): AudioTv? = runCatching {
@@ -104,8 +107,9 @@ private fun subnetHosts(context: Context): List<String> {
 
 /**
  * Finds devices with a UPnP RenderingControl (TVs, speakers): an SSDP search for about three seconds, plus
- * a look at the local network for the Hisense renderer port. Runs only when the user asks for it (the TV
- * volume settings).
+ * a look at the local network for the Hisense renderer port, and for the Hisense remote port on the addresses
+ * without a renderer (those come back without one, [AudioTv.hasRenderer]). Runs only when the user asks for it (the
+ * TV settings).
  */
 suspend fun discoverAudioTvs(context: Context): List<AudioTv> = withContext(Dispatchers.IO) {
     val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -149,7 +153,20 @@ suspend fun discoverAudioTvs(context: Context): List<AudioTv> = withContext(Disp
                 }
             }.awaitAll().filterNotNull()
         }
-        (viaSsdp + viaProbe).distinctBy { it.host to it.port }
+        // A Hisense TV without a renderer (a 2025 model had none) still listens on its remote port: list it too, so
+        // that the TV page can pair with it. Only a connect, nothing is sent.
+        val withRenderer = (viaSsdp + viaProbe).map { it.host }.toSet()
+        val remoteOnly = coroutineScope {
+            subnetHosts(context).filter { it !in withRenderer }.map { host ->
+                async {
+                    gate.withPermit {
+                        val open = runCatching { Socket().use { it.connect(InetSocketAddress(LanHttp.resolveLan(host), VIDAA_REMOTE_PORT), 400); true } }.getOrDefault(false)
+                        if (open) remoteOnlyTv(host) else null
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        (viaSsdp + viaProbe).distinctBy { it.host to it.port } + remoteOnly
     } finally {
         lock.release()
     }

@@ -73,7 +73,9 @@ fun MenuScreen(vm: HomeViewModel) {
     val hisense = viewModel<TvViewModel>()
     val hisenseReady = hisense.pairedFlow.collectAsStateWithLifecycle().value && hisense.certificate.collectAsStateWithLifecycle().value != null
     val hisenseLink = hisense.link.collectAsStateWithLifecycle().value
-    val hisenseState = hisense.state.collectAsStateWithLifecycle().value
+    // While the volume keys go to the amplifier, the TV's own level says nothing about what is heard: not shown.
+    val ampVolume = stick.settings.collectAsStateWithLifecycle().value.ampVolume && hisense.amp?.ready == true
+    val hisenseState = hisense.state.collectAsStateWithLifecycle().value.let { if (ampVolume) it.copy(volume = null, muted = null) else it }
     // The status lines come from the TVs themselves: connected while the menu is open, nothing is sent.
     if (!editing) {
         ConnectWhileVisible(stick, statusOnly = true)

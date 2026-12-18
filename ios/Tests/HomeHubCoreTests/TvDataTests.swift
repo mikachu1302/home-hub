@@ -244,4 +244,23 @@ final class DERTests: XCTestCase {
         XCTAssertTrue(String(decoding: tbs, as: UTF8.self).contains("231114221320Z"))
         try? Data(cert).write(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["TVREMOTE_DER_OUT"] ?? "/dev/null"))
     }
+
+    func testATvFoundByItsRemoteAloneHasNoRenderer() {
+        // Made-up addresses.
+        let remoteOnly = remoteOnlyTv(host: "192.0.2.8")
+        XCTAssertFalse(remoteOnly.hasRenderer)
+        XCTAssertEqual(remoteOnly, AudioTv(name: "Hisense TV", host: "192.0.2.8", port: 0, control: ""))
+        XCTAssertTrue(AudioTv(name: "Test", host: "192.0.2.7", port: 38400, control: "/ctl/rc").hasRenderer)
+    }
+
+    func testTheVolumeKeysHaveOneTargetStoredAsTwoSettings() {
+        XCTAssertEqual(RemoteSettings().volumeTarget, .tv)
+        XCTAssertEqual(RemoteSettings(tvVolume: false).volumeTarget, .stick)
+        // The amplifier wins while it is chosen, and remembers what was chosen before.
+        let amp = RemoteSettings(tvVolume: false).with(.amplifier)
+        XCTAssertEqual(amp.volumeTarget, .amplifier)
+        XCTAssertFalse(amp.tvVolume)
+        XCTAssertEqual(amp.with(.tv), RemoteSettings(tvVolume: true, ampVolume: false))
+        XCTAssertEqual(RemoteSettings(ampVolume: true).with(.stick), RemoteSettings(tvVolume: false, ampVolume: false))
+    }
 }

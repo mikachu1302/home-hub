@@ -412,7 +412,7 @@ private fun AppearanceSection(look: Appearance, onChange: ((Appearance) -> Appea
 
 /** A row of equal cards, one per choice, the selected one marked with a check (and spoken as selected). */
 @Composable
-private fun <T> ChoiceRow(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+internal fun <T> ChoiceRow(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val term = LocalTerm.current
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

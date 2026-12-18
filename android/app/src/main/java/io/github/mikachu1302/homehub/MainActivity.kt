@@ -80,6 +80,15 @@ class MainActivity : ComponentActivity() {
         // Every palette is dark: light system-bar icons always, whatever the phone's own theme.
         enableEdgeToEdge(SystemBarStyle.dark(AndroidColor.TRANSPARENT), SystemBarStyle.dark(AndroidColor.TRANSPARENT))
         tvVm.tvRemote = hisenseVm // the Android TV page's volume keys go to the TV's own remote once it is paired
+        // Both TV pages' volume keys go to the amplifier instead when Settings > TV says so.
+        val amp = object : io.github.mikachu1302.homehub.tv.AmpVolume {
+            override val ready get() = vm.irBridge.isNotBlank()
+            override fun volume(up: Boolean, repeat: Boolean) =
+                vm.press(if (up) io.github.mikachu1302.homehub.core.AmpKeys.volumeUp else io.github.mikachu1302.homehub.core.AmpKeys.volumeDown, repeat, sayFailure = true)
+            override fun mute() = vm.press(io.github.mikachu1302.homehub.core.AmpKeys.mute, sayFailure = true)
+        }
+        tvVm.amp = amp
+        hisenseVm.amp = amp
         if (savedInstanceState == null) handleLink(intent)
         setContent {
             val look = vm.appearance

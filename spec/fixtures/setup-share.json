@@ -427,6 +427,121 @@
       }
     },
     {
+      "name": "A TV known by its remote alone (no UPnP renderer: port 0, no control path) is kept; made-up address",
+      "input": "homehub://import?d=hVHBSsQwEP2VZc61m6Ttgr2JFw-KC4oX2UNsx20gTULSFqT0351U163o7kIYMjPvJe_NjDBAyROocVAVBihfR1A1lBAa1PrD6T4I115J9sYrUWeYvxeQgKxrj4HQwK9FylKRchbLzlFpGznbB8r3aKAUCVSNNAZ1mBPbd67v6D4Ci8HIFol1L1tHFG9tGzM1KLNfzVkCqrL0EOgImRLgC9pT59UlXpgx0zQlf7xx8sa5EFmW50Wx2fzvjf_yxk944ye93aLSJOso80YFjUeB1XefJO4Ojzz6Gj2t44zYdZz56T2t-fk2g92XoJ-vDrKWUyRMNyy83KmAJuDq-YWAjQ3dYlBZ_NFZTzVGk7Gm81ZTn6qtrOjCRMlYWWCMdAg_TZ8",
+      "expected": {
+        "household": {
+          "v": 1,
+          "devices": [
+            {
+              "id": "shellyplus2pm-a0b1c2d3e4f5",
+              "address": "192.0.2.10",
+              "app": "Plus2PM",
+              "gen": 2,
+              "channels": 2,
+              "outputs": {
+                "0": {
+                  "name": "Lamp",
+                  "room": "Living room",
+                  "icon": "lamp"
+                },
+                "1": {
+                  "name": "Strip",
+                  "room": "Living room",
+                  "icon": "strip"
+                }
+              }
+            },
+            {
+              "id": "shellyplus1pm-112233445566",
+              "address": "192.0.2.11",
+              "app": "Plus1PM",
+              "gen": 2,
+              "channels": 1,
+              "outputs": {
+                "0": {
+                  "name": "Ceiling",
+                  "room": "Aisle",
+                  "icon": "ceiling"
+                }
+              }
+            }
+          ],
+          "outputOrder": [
+            "shellyplus1pm-112233445566/0",
+            "shellyplus2pm-a0b1c2d3e4f5/1",
+            "shellyplus2pm-a0b1c2d3e4f5/0"
+          ],
+          "roomOrder": [
+            "Aisle",
+            "Living room"
+          ],
+          "tv": {
+            "name": "Hisense TV",
+            "host": "192.0.2.31",
+            "port": 0,
+            "control": "",
+            "mac": "02:00:5e:00:00:31"
+          }
+        },
+        "preferences": null
+      }
+    },
+    {
+      "name": "A TV with a port but no control path (half a renderer) is dropped",
+      "input": "homehub://import?d=hVHBTsQgEP2VzZyxC7TdaG_Gq8ZNNF7MHmqLLQkFAm0T0_DvDtV1a7S7F8Ib3hvem5lghIIRqMUoK-GheJ1A1lCAb4VSH1YNntvuqqRvrOJ1KrL3HAiUde2ERzawG57QhCeMxrK1WNpHzf4BcSM0FJxA1ZZaC-VnYIbeDj3eJ6Dx0GUnUHVfdhYlzpguIjlK3WxmREBWBhuBipRAgC1kT72Tl3R-5oQQyJ9sDLMxxnmaZlme73b_Z2O_srGVbGw1252QCm2dbN5Kr8TJYPX9jhYPxyaPrhYO13HG7DbOfH1PW3b-mcLhy9DPV0dbyykipx-XezKDbsTm-QV5rfH9Yk5p9GONw1p6nVEawic",
+      "expected": {
+        "household": {
+          "v": 1,
+          "devices": [
+            {
+              "id": "shellyplus2pm-a0b1c2d3e4f5",
+              "address": "192.0.2.10",
+              "app": "Plus2PM",
+              "gen": 2,
+              "channels": 2,
+              "outputs": {
+                "0": {
+                  "name": "Lamp",
+                  "room": "Living room",
+                  "icon": "lamp"
+                },
+                "1": {
+                  "name": "Strip",
+                  "room": "Living room",
+                  "icon": "strip"
+                }
+              }
+            },
+            {
+              "id": "shellyplus1pm-112233445566",
+              "address": "192.0.2.11",
+              "app": "Plus1PM",
+              "gen": 2,
+              "channels": 1,
+              "outputs": {
+                "0": {
+                  "name": "Ceiling",
+                  "room": "Aisle",
+                  "icon": "ceiling"
+                }
+              }
+            }
+          ],
+          "outputOrder": [
+            "shellyplus1pm-112233445566/0",
+            "shellyplus2pm-a0b1c2d3e4f5/1",
+            "shellyplus2pm-a0b1c2d3e4f5/0"
+          ],
+          "roomOrder": [
+            "Aisle",
+            "Living room"
+          ]
+        },
+        "preferences": null
+      }
+    },
+    {
       "name": "Preferences with the remote behaviour and app shortcuts (an app without a link is dropped)",
       "input": "homehub://import?d=TY29DsIgFEbf5c6kjSubzo1xME2MccB6GwhQCFyKpuHdpUOr6znfzwIz8AMDH3CMwBeIWdEge4UZOBy7DhgEtI5wlVJ4UkPNjcJEZBCtcyQvAWNlFFJFGtEfs9C4h0iiIAxbgObemWQ3XxgI72v9vsAkVgw3l67pifXZqElXIIl85G2bc24-LlGVzeAsFLZ3TsFpnP7JGWk06v1beSlh6sjGy6OULw",
       "expected": {
@@ -439,6 +554,34 @@
             "keepAwake": false,
             "theater": true,
             "tvVolume": false
+          },
+          "apps": [
+            {
+              "name": "YouTube",
+              "link": "https://www.youtube.com"
+            },
+            {
+              "name": "Netflix",
+              "link": "dial://Netflix"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Remote behaviour with the volume keys on the amplifier (ampVolume; absent in older links: off)",
+      "input": "homehub://import?d=Tc4xC4MwEAXg_3KzKF3d7CylQxFK6ZDakwQTE5KLaZH8956D2vV77x63wAz1qQDncQhQLxCSol52ChPU0LQtFODRWMI1lMKR6rk3CB2wgGCsJXn1GNjIR6YR0TVJjLiXSKIg9FuB5s7qaI5cGLfJ2sgszvHeY4FJrAp3G2_xhfyKVtPIIIlcqKsqpVR-bSQOy94ayMV-c_Z2xOlfLkiDVp9j5a2E5pHN8zPnHw",
+      "expected": {
+        "household": null,
+        "preferences": {
+          "switchView": "ALL",
+          "remote": {
+            "haptics": false,
+            "smoothPress": true,
+            "keepAwake": false,
+            "theater": true,
+            "tvVolume": false,
+            "ampVolume": true
           },
           "apps": [
             {

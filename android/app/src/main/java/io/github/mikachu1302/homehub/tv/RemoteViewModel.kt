@@ -37,6 +37,18 @@ interface TvRemoteKeys {
     fun mute(): Boolean
 }
 
+/**
+ * The amplifier's volume keys (the IR Bridge, ui/HomeViewModel), for the TV pages' volume keys when the setting says so.
+ * One-way: the amplifier reports nothing, so no page shows a level for it.
+ */
+interface AmpVolume {
+    /** The IR Bridge is set up. */
+    val ready: Boolean
+    /** One step; [repeat]: a repeat of a held key (dropped while a press is still on its way). */
+    fun volume(up: Boolean, repeat: Boolean)
+    fun mute()
+}
+
 data class PairedTv(val name: String, val host: String, val pin: String)
 
 enum class Link { Idle, Connecting, Connected, Retrying, PinChanged, PairAgain }
@@ -245,6 +257,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), ActionTargets {
     }
 
     fun press(keyCode: Int, direction: Direction = Direction.Short) {
+        if (ampKey(keyCode, direction)) return
         if (tvRemoteKey(keyCode, direction)) return
         if (audioKey(keyCode, direction)) return
         withConnection { it.send(keyCode, direction) }
@@ -260,6 +273,39 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), ActionTargets {
     @Volatile var tvRemote: TvRemoteKeys? = null
 
     private fun tvRemoteTakesVolume() = _settings.value.tvVolume && tvRemote?.paired == true
+
+    /** Home Hub: the amplifier's volume keys (the IR Bridge), set by MainActivity. */
+    @Volatile var amp: AmpVolume? = null
+
+    /** The volume keys belong to the amplifier: the setting is on and the IR Bridge is set up. */
+    fun ampTakesVolume() = _settings.value.ampVolume && amp?.ready == true
+
+    /** Volume and mute for the amplifier; true when it took the key. */
+    private fun ampKey(code: Int, direction: Direction): Boolean {
+        val amp = amp ?: return false
+        if (code != Key.VOLUME_UP && code != Key.VOLUME_DOWN && code != Key.VOLUME_MUTE) return false
+        if (!ampTakesVolume()) return false
+        fun send(repeat: Boolean) = if (code == Key.VOLUME_MUTE) amp.mute() else amp.volume(up = code == Key.VOLUME_UP, repeat = repeat)
+        when (direction) {
+            Direction.Short -> send(false)
+            Direction.StartLong -> {
+                ramp?.cancel()
+                send(false)
+                // A held volume key keeps stepping, like a key held on a remote; mute is one press.
+                if (code != Key.VOLUME_MUTE) ramp = viewModelScope.launch {
+                    delay(400)
+                    while (true) {
+                        send(true)
+                        delay(150)
+                    }
+                }
+            }
+            Direction.EndLong -> {
+                ramp?.cancel()
+            }
+        }
+        return true
+    }
 
     /** Volume and mute for the TV's own remote; true when it took the key (also while it is not connected). */
     private fun tvRemoteKey(code: Int, direction: Direction): Boolean {
@@ -294,7 +340,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), ActionTargets {
         audioLoop = viewModelScope.launch(Dispatchers.IO) {
             while (true) {
                 val tv = _audioTv.value
-                if (tv == null || !_settings.value.tvVolume || tvRemoteTakesVolume()) {
+                if (tv == null || !tv.hasRenderer || !_settings.value.tvVolume || tvRemoteTakesVolume() || ampTakesVolume()) {
                     _audio.value = null
                     delay(1_000)
                     continue

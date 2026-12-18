@@ -580,10 +580,14 @@ private struct TvSettingsPage: View {
                 if current != nil { TButton(kind: .text, action: { vm.setAudioTv(nil) }) { Text("Remove") } }
             }
             .padding(.vertical, 4)
+            Text("Volume keys control").font(term.font(16, bold: true)).foregroundColor(term.text)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+            ChoiceRow(items: VolumeTarget.allCases, selected: vm.settings.volumeTarget, label: \.label, identifier: { "volume-" + $0.rawValue }) { t in
+                vm.updateSettings { $0 = $0.with(t) }
+            }
+            Text(targetInfo(current)).font(term.font(12)).foregroundColor(term.dim)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 4)
             if let current {
-                SwitchRow(title: "Volume keys control the TV", info: "Off: the volume keys go to the stick again.", isOn: vm.settings.tvVolume) { v in
-                    vm.updateSettings { $0.tvVolume = v }
-                }
                 MacField(initial: current.mac ?? "").id(current.name)
             }
         }
@@ -599,10 +603,24 @@ private struct TvSettingsPage: View {
         TvRemoteSection(onPair: onPair)
     }
 
+    private func targetInfo(_ current: AudioTv?) -> String {
+        switch vm.settings.volumeTarget {
+        case .amplifier:
+            if vm.amp?.ampReady == true { return "On the TV and Android TV pages, through the IR Bridge. The amplifier reports no level, so none is shown." }
+            return "Set up the IR Bridge first (Settings > IR Bridge). Until then the keys go to the \(vm.settings.tvVolume && current != nil ? "TV" : "stick")."
+        case .tv:
+            return current == nil ? "Choose the TV above first. Until then the keys go to the stick." : "The TV's own remote once paired below, UPnP before that."
+        case .stick:
+            return "The stick passes them on over HDMI."
+        }
+    }
+
     private func status(_ current: AudioTv?) -> String {
-        guard current != nil else { return "Volume: the stick" }
+        if vm.ampTakesVolume { return "Volume: the amplifier (IR Bridge)" }
+        guard let current else { return "Volume: the stick" }
         // Paired below: the volume keys use the TV's own remote, and UPnP (which makes the TV ask) rests.
         if vm.tvRemoteTakesVolume { return "Volume: the TV's own remote (paired below)" }
+        if vm.settings.tvVolume && !current.hasRenderer { return "Remote only: pair below for its volume keys" }
         if let audio = vm.audio { return "Connected, volume \(audio.level)" }
         if !waited || !vm.settings.tvVolume { return vm.settings.tvVolume ? "Checking…" : "Volume keys go to the stick" }
         return "Not answering (TV off?)"
@@ -732,7 +750,7 @@ private struct MacField: View {
     }
 }
 
-/// Searches the network for TVs with a UPnP renderer; each is chosen with its own button.
+/// Searches the network for TVs with a UPnP renderer or a Hisense remote port; each is chosen with its own button.
 private struct ChooseAudioTvSheet: View {
     @EnvironmentObject private var vm: RemoteViewModel
     @Environment(\.term) private var term
@@ -749,7 +767,7 @@ private struct ChooseAudioTvSheet: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(item.name).font(term.font(16, bold: true)).foregroundColor(term.text).lineLimit(1)
-                            Text(item.host).font(term.font(12)).foregroundColor(term.dim)
+                            Text(item.hasRenderer ? item.host : "\(item.host) · remote only, no UPnP volume").font(term.font(12)).foregroundColor(term.dim)
                         }
                         Spacer(minLength: 0)
                         TButton(kind: .outlined, action: {

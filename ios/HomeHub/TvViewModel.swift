@@ -327,9 +327,34 @@ final class TvViewModel: ObservableObject, TvRemoteKeys, TvTargets {
         return true
     }
 
+    /// The amplifier's volume keys (the IR Bridge), set by the app; used when Settings > TV says so.
+    weak var amp: AmpVolume?
+    private var lastAmpPress = Date.distantPast
+
+    /// The volume keys belong to the amplifier: the setting is on and the IR Bridge is set up.
+    var ampTakesVolume: Bool { store.remote.ampVolume && amp?.ampReady == true }
+
+    /// What the page shows: while the volume keys go to the amplifier, no level and no mute state (the amplifier
+    /// reports nothing, and the TV's own numbers would be about a volume the keys do not change).
+    var shownState: VidaaTvState {
+        guard ampTakesVolume else { return state }
+        var shown = state
+        shown.volume = nil
+        shown.muted = nil
+        return shown
+    }
+
     /// Sends one key; false when the TV is not connected (nothing was sent).
     @discardableResult
     func press(_ key: VidaaKey) -> Bool {
+        if key == .volumeUp || key == .volumeDown || key == .mute, ampTakesVolume, let amp {
+            // A held key repeats quickly; a repeat is dropped while a press is still on its way to the bridge.
+            let now = Date()
+            let repeated = now.timeIntervalSince(lastAmpPress) < 0.25
+            lastAmpPress = now
+            if key == .mute { amp.ampMute() } else { amp.ampVolume(up: key == .volumeUp, repeated: repeated) }
+            return true
+        }
         if demo { return demoPress(key) }
         let sent = send { try $0.publish($0.topics.sendKey, key.code) }
         // The TV broadcasts a new level by itself; the mute state is read back (AGENTS.md: show real state).
