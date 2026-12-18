@@ -327,6 +327,8 @@ voice search, importing the Android phone's QR code with the Camera app, the app
   v0.2.0 (2026-12-12): the TV page over the network, the Look options, status lines in the menu; also a draft with the IPA.
   v0.2.1 (2026-12-12): two phones on one Android TV stick (a name of its own per phone, "Pair again"), plain pager dots
   on the iPhone; also a draft with the IPA.
+  v0.2.2 (2026-12-18): a Hisense TV without a UPnP renderer, the volume keys on the amplifier, the Android TV page's
+  key order; also a draft with the IPA.
 
 ### Later (only when wanted)
 - Time schedules: none in use (checked 2026-11-10). If wanted, they run on the device (`Schedule.*`), no server needed
