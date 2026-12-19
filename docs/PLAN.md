@@ -330,8 +330,8 @@ voice search, importing the Android phone's QR code with the Camera app, the app
   v0.2.2 (2026-12-18): a Hisense TV without a UPnP renderer, the volume keys on the amplifier, the Android TV page's
   key order. Published on 2026-12-18 with the tag `v0.2.2` (the user's decision: 0.2.0 had been running on the iPhone
   since 2026-12-12); the drafts of 0.2.0 and 0.2.1 were deleted, the 0.1.0 draft stays.
-  v0.2.3 (2026-12-19): the TV's inputs in port order, holding OK on the Android TV page as a long press; a draft
-  with the IPA.
+  v0.2.3 (2026-12-19): the TV's inputs in port order, holding OK on the Android TV page as a long press.
+  Published on 2026-12-19 with the tag `v0.2.3` and the IPA.
 
 ### Later (only when wanted)
 - Time schedules: none in use (checked 2026-11-10). If wanted, they run on the device (`Schedule.*`), no server needed
