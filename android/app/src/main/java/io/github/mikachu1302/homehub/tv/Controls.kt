@@ -57,7 +57,8 @@ enum class Look { Normal, Primary, Action }
 /**
  * One remote button, drawn for the current style. Fires on press (not release) so it feels
  * immediate. With [repeat], holding it keeps the key going: "smooth press" holds the key down on
- * the TV like a physical remote, otherwise a key press is repeated. A null [keyCode] makes it a
+ * the TV like a physical remote, otherwise a key press is repeated. With [hold] the key is always held
+ * down on the TV for as long as it is touched (OK: a long press opens an app's options). A null [keyCode] makes it a
  * plain button ([onClick] on release, [onDown]/[onUp] for hold actions). [active] marks a
  * toggled-on state in [activeColor]; [strong] keeps the glowing border; [ghost] draws no
  * background or border (arrows inside the glass dial). [content] gets the colour to draw in.
@@ -69,6 +70,7 @@ fun RemoteButton(
     vm: RemoteViewModel,
     modifier: Modifier = Modifier,
     repeat: Boolean = false,
+    hold: Boolean = false,
     look: Look = Look.Normal,
     active: Boolean = false,
     activeColor: Color? = null,
@@ -126,7 +128,7 @@ fun RemoteButton(
                 contentDescription = description
                 role = Role.Button
             }
-            .pointerInput(keyCode, repeat, settings.smoothPress, settings.haptics, swipeable) {
+            .pointerInput(keyCode, repeat, hold, settings.smoothPress, settings.haptics, swipeable) {
                 awaitEachGesture {
                     awaitFirstDown()
                     pressed = true
@@ -143,7 +145,7 @@ fun RemoteButton(
                     }
                     if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     onDown?.invoke()
-                    val smooth = repeat && keyCode != null && settings.smoothPress && released == null
+                    val smooth = keyCode != null && released == null && (hold || repeat && settings.smoothPress)
                     if (keyCode != null) vm.press(keyCode, if (smooth) Direction.StartLong else Direction.Short)
                     val ticker = if (repeat && keyCode != null && !smooth && released == null) scope.launch {
                         delay(400)

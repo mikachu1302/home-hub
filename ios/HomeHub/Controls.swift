@@ -18,7 +18,8 @@ enum Haptics {
 
 /// One key of the TV remote: tv-remote's `RemoteButton`, drawn and touched like every other key (`KeyButton`). Fires on
 /// press (not release) so it feels immediate. With `repeats`, holding it keeps the key going: "smooth press" holds the
-/// key down on the TV like a physical remote, otherwise a key press is repeated. A nil `keyCode` makes it a plain button
+/// key down on the TV like a physical remote, otherwise a key press is repeated. With `hold` the key is always held down
+/// on the TV for as long as it is touched (OK: a long press opens an app's options). A nil `keyCode` makes it a plain button
 /// (`onClick` on release, `onDown`/`onUp` for hold actions such as the mic).
 struct RemoteButton<Content: View>: View {
     @EnvironmentObject private var vm: RemoteViewModel
@@ -28,6 +29,7 @@ struct RemoteButton<Content: View>: View {
     var width: CGFloat?
     var height: CGFloat?
     var repeats: Bool
+    var hold: Bool
     var look: Look
     var active: Bool
     var activeColor: Color?
@@ -41,19 +43,19 @@ struct RemoteButton<Content: View>: View {
 
     init(
         _ description: String, key keyCode: Int? = nil, width: CGFloat? = nil, height: CGFloat? = nil,
-        repeats: Bool = false, look: Look = .normal, active: Bool = false, activeColor: Color? = nil,
+        repeats: Bool = false, hold: Bool = false, look: Look = .normal, active: Bool = false, activeColor: Color? = nil,
         strong: Bool = false, ghost: Bool = false, shape: KeyShape? = nil,
         onClick: (() -> Void)? = nil, onDown: (() -> Void)? = nil, onUp: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Color) -> Content
     ) {
         self.description = description; self.keyCode = keyCode; self.width = width; self.height = height
-        self.repeats = repeats; self.look = look; self.active = active; self.activeColor = activeColor
+        self.repeats = repeats; self.hold = hold; self.look = look; self.active = active; self.activeColor = activeColor
         self.strong = strong; self.ghost = ghost; self.shape = shape
         self.onClick = onClick; self.onDown = onDown; self.onUp = onUp; self.content = content
     }
 
     var body: some View {
-        let smooth = repeats && vm.settings.smoothPress
+        let smooth = hold || repeats && vm.settings.smoothPress
         let holds = keyCode != nil || onDown != nil || onUp != nil
         KeyButton(
             description: description, width: width, height: height, repeats: repeats && !smooth, look: look, active: active,

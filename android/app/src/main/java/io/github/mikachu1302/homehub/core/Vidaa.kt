@@ -152,14 +152,37 @@ private fun json(payload: String): Any? {
     return if (v is String) runCatching { JSONTokener(v).nextValue() }.getOrNull() else v
 }
 
-/** The TV's inputs from a `sourcelist` answer; entries without an id are dropped. */
+/** The TV's inputs from a `sourcelist` answer, numbered ones in port order; entries without an id are dropped. */
 fun vidaaSources(payload: String): List<VidaaSource> {
     val a = json(payload) as? JSONArray ?: return emptyList()
-    return (0 until a.length()).mapNotNull { i ->
+    return inPortOrder((0 until a.length()).mapNotNull { i ->
         val o = a.optJSONObject(i) ?: return@mapNotNull null
         val id = o.optString("sourceid").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
         VidaaSource(id, o.optString("sourcename").trim(), o.optString("displayname").trim())
-    }.distinctBy { it.id }
+    }.distinctBy { it.id })
+}
+
+/** An id that ends in a number (`HDMI2`): what stands before it, and the number. Null for any other id. */
+private fun numberedId(id: String): Pair<String, Int>? {
+    val digits = id.takeLastWhile { it in '0'..'9' }
+    if (digits.isEmpty() || digits.length > 6) return null
+    return id.dropLast(digits.length) to digits.toInt()
+}
+
+/**
+ * The TV lists its HDMI ports in an order of its own (`HDMI2` before `HDMI1` on the tested TV). Inputs that differ
+ * only in their number are put in the order of that number, in the places they already had; the rest stays.
+ */
+private fun inPortOrder(sources: List<VidaaSource>): List<VidaaSource> {
+    val out = sources.toMutableList()
+    sources.withIndex()
+        .mapNotNull { (i, s) -> numberedId(s.id)?.let { Triple(i, it.first, it.second) } }
+        .groupBy { it.second }
+        .values.forEach { group ->
+            val sorted = group.sortedBy { it.third }
+            group.forEachIndexed { n, slot -> out[slot.first] = sources[sorted[n].first] }
+        }
+    return out
 }
 
 /**

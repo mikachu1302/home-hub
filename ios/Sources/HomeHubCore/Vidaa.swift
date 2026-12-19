@@ -201,16 +201,44 @@ private func vidaaJson(_ payload: String) -> Any? {
 
 private func vidaaObject(_ payload: String) -> JsonObject? { (vidaaJson(payload) as? [String: Any]).map(JsonObject.init) }
 
-/// The TV's inputs from a `sourcelist` answer; entries without an id are dropped.
+/// The TV's inputs from a `sourcelist` answer, numbered ones in port order; entries without an id are dropped.
 public func vidaaSources(_ payload: String) -> [VidaaSource] {
     guard let a = vidaaJson(payload) as? [Any] else { return [] }
     var seen = Set<String>()
-    return a.compactMap { item -> VidaaSource? in
+    return inPortOrder(a.compactMap { item -> VidaaSource? in
         guard let o = (item as? [String: Any]).map(JsonObject.init) else { return nil }
         let id = trimmed(o.optString("sourceid"))
         guard !id.isEmpty, seen.insert(id).inserted else { return nil }
         return VidaaSource(id: id, name: trimmed(o.optString("sourcename")), displayName: trimmed(o.optString("displayname")))
+    })
+}
+
+/// An id that ends in a number (`HDMI2`): what stands before it, and the number. Nil for any other id.
+private func numberedId(_ id: String) -> (prefix: String, number: Int)? {
+    let scalars = Array(id.unicodeScalars)
+    var start = scalars.count
+    while start > 0, scalars[start - 1].value >= 48, scalars[start - 1].value <= 57 { start -= 1 }
+    let count = scalars.count - start
+    if count == 0 || count > 6 { return nil }
+    var prefix = String.UnicodeScalarView()
+    prefix.append(contentsOf: scalars[..<start])
+    return (String(prefix), scalars[start...].reduce(0) { $0 * 10 + Int($1.value) - 48 })
+}
+
+/// The TV lists its HDMI ports in an order of its own (`HDMI2` before `HDMI1` on the tested TV). Inputs that differ
+/// only in their number are put in the order of that number, in the places they already had; the rest stays.
+private func inPortOrder(_ sources: [VidaaSource]) -> [VidaaSource] {
+    var out = sources
+    var groups: [String: [(index: Int, number: Int)]] = [:]
+    for (i, s) in sources.enumerated() {
+        if let n = numberedId(s.id) { groups[n.prefix, default: []].append((i, n.number)) }
     }
+    for group in groups.values {
+        // Ids are distinct, but "HDMI1" and "HDMI01" share a number: keep their order.
+        let sorted = group.enumerated().sorted { ($0.element.number, $0.offset) < ($1.element.number, $1.offset) }.map(\.element)
+        for (n, slot) in group.enumerated() { out[slot.index] = sources[sorted[n].index] }
+    }
+    return out
 }
 
 /// What the TV last reported; nil = not reported yet. Nothing here is assumed from a key the app sent (AGENTS.md:

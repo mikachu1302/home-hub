@@ -317,7 +317,7 @@ struct TvDirectionPad: View {
                 }
             }
         } ok: { size in
-            RemoteButton("OK", key: Key.center, width: size, height: size, look: .action, strong: true, shape: term.crt ? nil : .round) { color in
+            RemoteButton("OK", key: Key.center, width: size, height: size, hold: true, look: .action, strong: true, shape: term.crt ? nil : .round) { color in
                 CrtText("OK", size: term.crt ? 26 : 22, color: color, bold: true, glow: term.crt)
             }
         }

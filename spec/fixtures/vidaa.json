@@ -114,6 +114,23 @@
       ]}
     },
     {
+      "name": "The source list: numbered inputs in port order, in the places they had; the rest stays",
+      "messages": [
+        {"topic": "/remoteapp/mobile/x/ui_service/data/sourcelist", "payload": "[{\"sourceid\":\"TV\",\"sourcename\":\"TV\"},{\"sourceid\":\"HDMI2\",\"sourcename\":\"HDMI2\"},{\"sourceid\":\"AV2\",\"sourcename\":\"AV2\"},{\"sourceid\":\"HDMI10\",\"sourcename\":\"HDMI10\"},{\"sourceid\":\"HDMI1\",\"sourcename\":\"HDMI1\",\"displayname\":\"Zed\"},{\"sourceid\":\"MUSIC\",\"sourcename\":\"Music Sharing\"},{\"sourceid\":\"HDMI3\",\"sourcename\":\"HDMI3\"},{\"sourceid\":\"AV1\",\"sourcename\":\"AV1\"},{\"sourceid\":\"7\",\"sourcename\":\"Seven\"}]"}
+      ],
+      "expected": {"sources": [
+        {"id": "TV", "name": "TV", "displayName": "", "label": "TV"},
+        {"id": "HDMI1", "name": "HDMI1", "displayName": "Zed", "label": "Zed"},
+        {"id": "AV1", "name": "AV1", "displayName": "", "label": "AV1"},
+        {"id": "HDMI2", "name": "HDMI2", "displayName": "", "label": "HDMI2"},
+        {"id": "HDMI3", "name": "HDMI3", "displayName": "", "label": "HDMI3"},
+        {"id": "MUSIC", "name": "Music Sharing", "displayName": "", "label": "Music Sharing"},
+        {"id": "HDMI10", "name": "HDMI10", "displayName": "", "label": "HDMI10"},
+        {"id": "AV2", "name": "AV2", "displayName": "", "label": "AV2"},
+        {"id": "7", "name": "Seven", "displayName": "", "label": "Seven"}
+      ]}
+    },
+    {
       "name": "Broken and foreign messages change nothing; JSON inside a JSON string is read",
       "messages": [
         {"topic": "/remoteapp/mobile/broadcast/ui_service/state", "payload": "\"{\\\"statetype\\\":\\\"sourceswitch\\\",\\\"sourceid\\\":\\\"HDMI3\\\",\\\"sourcename\\\":\\\"HDMI3\\\"}\""},

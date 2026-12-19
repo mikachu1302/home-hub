@@ -172,7 +172,7 @@ The protocol Hisense's own app speaks. Worked out by the `vidaa-control` project
 | to TV | `tv/remote_service/{c}/actions/sendkey` | the key name as text: `KEY_POWER`, `KEY_UP`/`DOWN`/`LEFT`/`RIGHT`, `KEY_OK`, `KEY_RETURNS` (back), `KEY_HOME`, `KEY_MENU`, `KEY_EXIT`, `KEY_INPUT` (input menu; `KEY_SOURCE` does nothing), `KEY_VOLUMEUP`/`KEY_VOLUMEDOWN`, `KEY_MUTE` |
 | to TV | `tv/ui_service/{c}/actions/changesource` | `{"sourceid":"HDMI2"}`: **the TV's own id from its source list**, never a number |
 | to TV | `tv/ui_service/{c}/actions/sourcelist`, `…/gettvstate`, `tv/platform_service/{c}/actions/getvolume` | empty; the answers come on the topics below |
-| from TV | `mobile/{c}/ui_service/data/sourcelist` | `[{"sourceid","sourcename","displayname",…}]`; `displayname` is the label the user set on the TV ("Console"), else the plain name; the tuner's ends in "▶" (dropped in the app) |
+| from TV | `mobile/{c}/ui_service/data/sourcelist` | `[{"sourceid","sourcename","displayname",…}]`; `displayname` is the label the user set on the TV ("Console"), else the plain name; the tuner's ends in "▶" (dropped in the app). The TV lists its HDMI ports in an order of its own (`HDMI2` before `HDMI1`): the app puts inputs that differ only in their number in the order of that number, in the places they had |
 | from TV | `mobile/broadcast/ui_service/state` | `statetype`: `sourceswitch` (with `sourceid`, `sourcename`, `displayname`) = that input is on screen; `fake_sleep_0` = standby; `remote_launcher` = home or the input menu; `app`, `livetv` (from `vidaa-control`, not seen here) |
 | from TV | `mobile/broadcast/platform_service/actions/volumechange` (older: `…/ui_service/volume`) | `{"volume_type":0,"volume_value":46}` = the level; `volume_type` 2 = the mute flag (1 = muted). A volume read sends both |
 
@@ -250,7 +250,8 @@ The same protocol Google's own remote uses. Reference: `tronikos/androidtvremote
   answer with the features we offer; set_active → we answer; ping request every ~5 s → we
   must answer with the same value or the TV drops us. Keys are `remote_key_inject`
   (Android key code; direction `SHORT = 3`, or `START_LONG = 1` / `END_LONG = 2` for a
-  held key – "smooth press").
+  held key – "smooth press"). OK always goes down and up with the finger, so holding it is a
+  long press on the TV (an app's options on the home screen).
 - **What the TV tells us** (`TvState`, applied by the pure function `TvState.apply`):
   `remote_start` (field 40) = power state, `remote_set_volume_level` (50) = volume,
   `remote_ime_key_inject` (20) = current app package and the focused text field,

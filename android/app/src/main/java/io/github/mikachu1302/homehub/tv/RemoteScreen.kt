@@ -471,7 +471,7 @@ internal fun CrtPad(vm: RemoteViewModel) {
             RemoteButton("Up", Key.UP, vm, Modifier.size(cell), repeat = true) { Triangle("up", it) }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 RemoteButton("Left", Key.LEFT, vm, Modifier.size(cell), repeat = true) { Triangle("left", it) }
-                RemoteButton("OK", Key.CENTER, vm, Modifier.size(cell), look = Look.Action, strong = true) {
+                RemoteButton("OK", Key.CENTER, vm, Modifier.size(cell), hold = true, look = Look.Action, strong = true) {
                     Text("OK", color = it, fontSize = 26.sp, fontWeight = FontWeight.Bold, style = glowStyle(it))
                 }
                 RemoteButton("Right", Key.RIGHT, vm, Modifier.size(cell), repeat = true) { Triangle("right", it) }
@@ -521,7 +521,7 @@ internal fun GlassDial(vm: RemoteViewModel) {
             RemoteButton("Right", Key.RIGHT, vm, Modifier.align(Alignment.CenterEnd).padding(end = edge).size(arrow), repeat = true, ghost = true, shape = CircleShape) {
                 Glyph("right", it, Modifier.size(32.dp), 2.4f)
             }
-            RemoteButton("OK", Key.CENTER, vm, Modifier.size(100.dp * s), look = Look.Action, strong = true, shape = CircleShape) {
+            RemoteButton("OK", Key.CENTER, vm, Modifier.size(100.dp * s), hold = true, look = Look.Action, strong = true, shape = CircleShape) {
                 Text("OK", color = it, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
         }
